@@ -47,16 +47,18 @@ const differences = compare(run, expected);
 if (status !== 1) differences.push(`Playwright ended with exit code ${status}, expected 1`);
 for (const problem of run.globalErrors) differences.push(`Error outside the tests: ${problem}`);
 
+if (differences.length > 0) console.log(stdout);
 differences.push(...(await Promise.all(RERUN_GROUPS.map(checkRerun))).flat());
 
 console.log(`\n${set}: ${run.tests.length} tests, ${run.groups.length} groups, ${Math.round((Date.now() - started) / 1000)} s`);
 console.log(formatScore(score(run.tests, (test) => expected[test.title]?.truth ?? 'unknown')));
 if (differences.length > 0) {
-  console.log(stdout);
   console.log(`\n${differences.length} differences from expected.json:\n${differences.map((line) => `  - ${line}`).join('\n')}`);
-  process.exit(1);
+  // Not process.exit: that would cut off output that is still on its way.
+  process.exitCode = 1;
+} else {
+  console.log(`\nEverything is as listed in expected.json. The commands of ${RERUN_GROUPS.length} groups ran exactly their tests.`);
 }
-console.log(`\nEverything is as listed in expected.json. The commands of ${RERUN_GROUPS.length} groups ran exactly their tests.`);
 
 /** Runs the command of one group and checks that exactly its tests ran (7.12). Each run has its own port. */
 async function checkRerun(label: string, index: number): Promise<string[]> {

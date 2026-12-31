@@ -1,0 +1,39 @@
+{
+  "name": "triageline",
+  "version": "0.0.0",
+  "description": "Groups Playwright failures by cause and says how sure it is. No server, no account.",
+  "type": "module",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/munna7862/TriageLine.git" },
+  "bin": { "triageline": "./dist/cli.js" },
+  "exports": {
+    "./playwright": { "types": "./dist/playwright/index.d.ts", "default": "./dist/playwright/index.js" },
+    "./reporter": { "types": "./dist/playwright/reporter.d.ts", "default": "./dist/playwright/reporter.js" }
+  },
+  "typesVersions": {
+    "*": {
+      "playwright": ["./dist/playwright/index.d.ts"],
+      "reporter": ["./dist/playwright/reporter.d.ts"]
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "demo": "node scripts/placeholder.ts demo",
+    "bench:tune": "node scripts/placeholder.ts bench:tune",
+    "bench:heldout": "node scripts/placeholder.ts bench:heldout",
+    "bench:blind": "node scripts/placeholder.ts bench:blind",
+    "smoke": "node scripts/placeholder.ts smoke",
+    "verify": "npm run typecheck && npm test && npm run build && npm run demo && npm run bench:tune"
+  },
+  "peerDependencies": { "@playwright/test": ">=1.56.0" },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}

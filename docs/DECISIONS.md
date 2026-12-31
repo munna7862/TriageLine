@@ -35,3 +35,9 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 **D14. The CI job for Playwright 1.56.0 runs on Ubuntu 24.04.** `ubuntu-latest` is now 26.04, and 1.56.0 has no browsers for it.
 
 **D15. A card on the run page also names its first test.** Titles such as `Error: expect(received).toBe(expected)` say little without it, and the test list is closed at first.
+
+**D16. A pattern is a regular expression only as `/…/` or `/…/i` (T1.7).** The plan's own example `"/api/telemetry"` also reads as `/api/` with flags. Other flag letters after the last slash, such as in `/api/us`, are an error that says so.
+
+**D17. A config problem that could reveal something hides all values.** Plan section 7.6 says that the reporter uses the defaults after an error. For a bad `redact`, `storeValues` or `pageClues`, an unknown key or an unreadable file, the default would store what the user wanted to hide. The reporter then acts as if `storeValues` and `pageClues` were false, and says so. All good keys still apply.
+
+**D18. `triageline report` also applies `redact`, `storeValues` and `pageClues`** to a run file that exists already, so the page follows the current config.

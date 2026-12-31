@@ -36,7 +36,8 @@ const SECRETS: [RegExp, string][] = [
   [/^([ \t]*(?:- )?(?:proxy-)?(?:authorization|cookie|set-cookie|x-api-key|x-csrf-token)[ \t]*:[ \t]*).+$/gim, `$1${HIDDEN}`],
   // Login and query string of a URL, and the query string of a path without a host.
   [/\b((?:https?|wss?|ftp):\/\/)[^\s/@'"`<>]+@/gi, '$1'],
-  [/\b((?:https?|wss?|ftp):\/\/[^\s'"`<>?]+)\?[^\s'"`<>]*/gi, '$1'],
+  // The query is optional here, so that a long URL is read once and not again from every point inside it.
+  [/\b((?:https?|wss?|ftp):\/\/[^\s'"`<>?]+)(?:\?[^\s'"`<>]*)?/gi, '$1'],
   [/(?<![\w.~%@:+/-])(\/[\w.~%@:+/-]*)\?[\w.~%+[\]-]+=[^\s'"`<>)]*/g, '$1'],
   [/\b(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi, `$1${HIDDEN}`],
   [/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]*)*/g, HIDDEN],

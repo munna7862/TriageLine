@@ -102,14 +102,14 @@ test.describe('hook', () => { test.beforeAll(() => { throw new Error('no databas
 
   test('global timeout', () =>
     withProject('timeout', {
-      'playwright.config.ts': configText('globalTimeout: 2000,'),
+      'playwright.config.ts': configText('globalTimeout: 6000,'),
       'tests/a.spec.ts': `${HEAD}test('running', async () => { await new Promise(() => {}); });\ntest('never starts', () => {});\n`,
     }, async (project) => {
       await project.playwright();
       const run = project.run();
       assert.deepEqual(statuses(run), { running: 'interrupted', 'never starts': 'not-run' });
       assert.equal(run.run.runnerStatus, 'timedout');
-      assert.match(run.globalErrors.join(), /Timed out waiting 2s for the test suite to run/);
+      assert.match(run.globalErrors.join(), /Timed out waiting 6s for the test suite to run/);
     }));
 
   test('Ctrl+C', () =>

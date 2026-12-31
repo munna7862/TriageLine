@@ -3,6 +3,11 @@ import type { Diagnosis, FailedAttempt, FailedCall, ParsedError } from '../types
 /** Tests a call against the user's `ignoreEndpoints`. */
 export type IgnoreCall = (call: FailedCall) => boolean;
 
+export const BUILT_IN_RULES = [
+  'passed-unexpectedly', 'browser-missing', 'app-unreachable', 'strict-mode', 'api-no-response', 'api-gateway', 'api-5xx', 'status-5xx',
+  'undefined-name', 'script-error', 'visual', 'element-not-ready', 'element-missing', 'value-mismatch', 'unrecognised',
+];
+
 const CONNECTION_CODES = new Set([
   'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_RESET', 'ERR_CONNECTION_TIMED_OUT', 'ERR_NAME_NOT_RESOLVED',
   'ERR_INTERNET_DISCONNECTED', 'ERR_ADDRESS_UNREACHABLE',

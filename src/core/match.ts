@@ -3,14 +3,26 @@ import { endpointOf } from './cause.ts';
 
 export const MAX_PATTERN = 300;
 
-/** A case-insensitive substring, or a regular expression when written as /…/flags (7.6). Throws on a bad one. */
+/**
+ * A case-insensitive substring, or a regular expression when written as /…/ or /…/i (7.6).
+ * "/api/telemetry" is a path. "/api/us" could be both, so it is an error. Throws on a bad pattern.
+ */
 export function compilePattern(pattern: string): RegExp {
   if (pattern.length === 0) throw new Error('is empty');
   if (pattern.length > MAX_PATTERN) throw new Error(`is longer than ${MAX_PATTERN} characters`);
-  const regex = /^\/(.+)\/([a-z]*)$/s.exec(pattern);
-  // g and y make test() remember its last position.
-  if (regex) return new RegExp(regex[1]!, regex[2]!.replace(/[gy]/g, ''));
-  return new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  const regex = /^\/(.+)\/([dgimsuvy]*)$/s.exec(pattern);
+  if (!regex) return new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  const [, source = '', flags = ''] = regex;
+  // g changes nothing here, and would make test() remember its last position.
+  const used = flags.replace('g', '');
+  if (used !== '' && used !== 'i') {
+    throw new Error(`is unclear: ${pattern} could be a path, or a regular expression with the flags "${flags}". Only the flag i is supported. For a path, leave out the first slash`);
+  }
+  try {
+    return new RegExp(source, used);
+  } catch (error) {
+    throw new Error(`is not a valid pattern: ${(error as Error).message}`);
+  }
 }
 
 export interface Match {

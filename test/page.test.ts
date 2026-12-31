@@ -138,7 +138,8 @@ test('the filter hides other groups, and the copy button copies Markdown', () =>
     assert.match(await page.getByRole('status').innerText(), /^1 of 3 shown$/);
     await page.getByRole('button', { name: 'Copy as Markdown' }).filter({ visible: true }).click();
     await page.getByRole('button', { name: 'Copied' }).waitFor();
-    assert.equal(await page.evaluate('navigator.clipboard.readText()'), groupMarkdown(FULL, FULL.groups[0]!));
+    // The clipboard of Windows has its own line ends.
+    assert.equal(String(await page.evaluate('navigator.clipboard.readText()')).replaceAll('\r\n', '\n'), groupMarkdown(FULL, FULL.groups[0]!));
   }));
 
 test('the policy allows only the one style and the one script of the page', () => {

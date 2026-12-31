@@ -3,10 +3,11 @@
  *
  *   reporter: [['list'], ['triageline/reporter']]
  */
-import { existsSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, relative, resolve } from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult, TestStep } from '@playwright/test/reporter';
+import { type Config, CONFIG_FILE, loadConfig } from '../config.ts';
 import { analyse } from '../core/analyse.ts';
 import { parseError, parseHeadline, primaryIndex } from '../core/parse.ts';
 import { retryTime } from '../core/retry.ts';
@@ -14,8 +15,9 @@ import { resultLine } from '../core/verdict.ts';
 import { testStatus } from '../core/status.ts';
 import { maskLine, type MaskOptions } from '../core/text.ts';
 import { displayPath, findRepoRoot, folderInRepo, forwardSlashes, readOrigin, repoRelative } from '../environment.ts';
+import { summaryMarkdown } from '../page/markdown.ts';
 import { dropPrevious, restorePrevious, REPORT_FILE, RESULTS_DIR, RUN_FILE, setAsidePrevious, writeReport, writeRun } from '../results.ts';
-import type { FailedAttempt, Location, RunFile, RunInfo, TestRecord } from '../types.ts';
+import type { AnalysedRun, FailedAttempt, Location, RunFile, RunInfo, TestRecord } from '../types.ts';
 import { VERSION } from '../version.ts';
 import { readEvidence } from './evidence.ts';
 
@@ -24,12 +26,23 @@ export interface TriagelineReporterOptions {
   suite?: string;
   /** Folder for run.json and report.html. Relative paths start at the config file's folder. */
   outputDir?: string;
+  /** Config file. Default: triageline.config.json in the folder of the Playwright config. */
+  configFile?: string;
+  /** Address of your Playwright report, with {runId}, {runNumber}, {attempt} or {suite}. */
+  reportUrl?: string;
+  /** Fewer tests than this make the run incomplete. */
+  minTests?: number;
+  /** false: leave out expected and received values and everything else that can hold them. */
+  storeValues?: boolean;
+  /** false: do not say what the page looked like when an element was missing. */
+  pageClues?: boolean;
 }
 
 export default class TriagelineReporter implements Reporter {
   private readonly options: TriagelineReporterOptions;
   private config: FullConfig | null = null;
   private suite: Suite | null = null;
+  private configDir = '';
   private outputDir = '';
   private previous: string[] = [];
   private failed = false;
@@ -43,8 +56,8 @@ export default class TriagelineReporter implements Reporter {
     this.guard(() => {
       this.config = config;
       this.suite = suite;
-      const configDir = config.configFile ? dirname(config.configFile) : process.cwd();
-      this.outputDir = resolve(configDir, this.options.outputDir ?? RESULTS_DIR);
+      this.configDir = config.configFile ? dirname(config.configFile) : process.cwd();
+      this.outputDir = resolve(this.configDir, this.options.outputDir ?? RESULTS_DIR);
       this.previous = setAsidePrevious(this.outputDir);
     });
   }
@@ -63,13 +76,15 @@ export default class TriagelineReporter implements Reporter {
         restorePrevious(this.outputDir, this.previous);
         return;
       }
-      const run = this.buildRun(config, tests, result);
-      const analysed = analyse(run);
+      const settings = this.readSettings();
+      const run = this.buildRun(config, tests, result, settings);
+      const analysed = analyse(run, settings);
       writeRun(this.outputDir, run);
       // `triageline merge` makes one report for all shards.
       if (!run.run.shard) writeReport(this.outputDir, analysed);
       dropPrevious(this.outputDir);
       const file = displayPath(resolve(this.outputDir, run.run.shard ? RUN_FILE : REPORT_FILE));
+      if (!run.run.shard) addJobSummary(analysed);
       console.log(`[triageline] ${resultLine(analysed)} ${run.run.shard ? 'Results' : 'Report'}: ${file}`);
     });
   }
@@ -89,11 +104,20 @@ export default class TriagelineReporter implements Reporter {
     }
   }
 
-  private buildRun(config: FullConfig, tests: TestCase[], result: FullResult): RunFile {
+  private readSettings(): Config {
+    const { configFile } = this.options;
+    const { config, errors } = loadConfig({
+      file: resolve(this.configDir, configFile ?? CONFIG_FILE), required: configFile !== undefined, options: this.options, env: process.env,
+    });
+    for (const error of errors) console.error(`[triageline] ${error}`);
+    return config;
+  }
+
+  private buildRun(config: FullConfig, tests: TestCase[], result: FullResult, settings: Config): RunFile {
     const root = findRepoRoot(tests[0] ? specFile(tests[0]) : config.rootDir);
-    const maskOptions: MaskOptions = { root, home: homedir(), patterns: [] };
+    const maskOptions: MaskOptions = { root, home: homedir(), patterns: settings.redact };
     const run: RunInfo = {
-      suite: this.options.suite ?? 'default',
+      suite: settings.suite,
       startedAt: result.startTime.toISOString(),
       durationMs: Math.round(result.duration),
       playwrightVersion: config.version,
@@ -108,9 +132,20 @@ export default class TriagelineReporter implements Reporter {
       schemaVersion: 1,
       tool: VERSION,
       run,
-      globalErrors: this.globalErrors.map((error) => parseError(error, null, maskOptions).text),
-      tests: tests.map((test) => testRecord(test, result.status, root, maskOptions)),
+      globalErrors: this.globalErrors.map((error) => parseError(error, null, maskOptions, settings.storeValues).text),
+      tests: tests.map((test) => testRecord(test, result.status, root, maskOptions, settings)),
     };
+  }
+}
+
+/** A short summary on the page of the CI job. The report is written already, so an error here is no problem. */
+function addJobSummary(run: AnalysedRun): void {
+  const file = process.env.GITHUB_STEP_SUMMARY;
+  if (!file) return;
+  try {
+    appendFileSync(file, `${summaryMarkdown(run)}\n`);
+  } catch (error) {
+    console.error(`[triageline] Warning: no job summary was written. ${(error as Error).message}`);
   }
 }
 
@@ -128,7 +163,7 @@ function specFile(test: TestCase): string {
   return test.location.file;
 }
 
-function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: string, options: MaskOptions): TestRecord {
+function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: string, options: MaskOptions, settings: Config): TestRecord {
   const spec = specFile(test);
   const status = testStatus(
     { outcome: test.outcome(), expectedStatus: test.expectedStatus, last: test.results.at(-1) ?? null },
@@ -146,13 +181,13 @@ function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: st
     durationMs: attempts.reduce((sum, attempt) => sum + attempt.durationMs, 0),
     attempts: attempts.length,
     retryMs: retryTime(status, attempts),
-    failure: status === 'failed' || status === 'flaky' ? failedAttempt(test.results, root, options) : null,
+    failure: status === 'failed' || status === 'flaky' ? failedAttempt(test.results, root, options, settings) : null,
     diagnosis: null,
   };
 }
 
 /** The attempt that decides the test: the last one with errors, or a `test.fail()` that passed. */
-function failedAttempt(results: TestResult[], root: string, options: MaskOptions): FailedAttempt | null {
+function failedAttempt(results: TestResult[], root: string, options: MaskOptions, { storeValues, pageClues }: Config): FailedAttempt | null {
   const result = results.findLast((r) => r.errors.length > 0) ?? results.at(-1);
   if (!result) return null;
   const evidence = readEvidence(result.attachments, options);
@@ -161,12 +196,12 @@ function failedAttempt(results: TestResult[], root: string, options: MaskOptions
   return {
     retry: result.retry,
     status: result.status,
-    error: error ? parseError(error, location(error, root), options) : null,
+    error: error ? parseError(error, location(error, root), options, storeValues) : null,
     otherErrors: result.errors.filter((_, i) => i !== primary).map((other) => parseHeadline(other, options)),
     steps: stepTitles(result.steps).slice(-10).map((title) => maskLine(title, options)),
     calls: evidence?.calls ?? null,
     callsDropped: evidence?.dropped ?? 0,
-    page: null,
+    page: storeValues && pageClues ? (evidence?.page ?? null) : null,
   };
 }
 

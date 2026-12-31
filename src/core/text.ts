@@ -31,6 +31,8 @@ const HIDDEN = '[hidden]';
  * The end is the same quote with the same number of backslashes, or the end of the line when it was cut.
  */
 const quoted = (group: number) => `(\\\\*["'])[^\\n]*?(?<!\\\\)\\${group}|\\\\*["'][^\\n]*`;
+/** A list or an object, also as Playwright prints it in a diff, with one more level inside. */
+const NESTED = '(?:Array |Object )?[{[](?:[^{}[\\]]+|[{[][^{}[\\]]*[}\\]])*[}\\]]?';
 
 /** Built on `redactString` in munna7862/automation-frameworks, packages/playwright-utils/src/security/redact.ts. */
 const SECRETS: [RegExp, string][] = [
@@ -46,15 +48,16 @@ const SECRETS: [RegExp, string][] = [
   [/\b(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi, `$1${HIDDEN}`],
   [/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]*)*/g, HIDDEN],
   [/\b(authorization\s*[:=]\s*)(?:[a-z]+\s+)?[^\s'"`,;]+/gi, `$1${HIDDEN}`],
-  [new RegExp(`(?<!\\\\)(\\\\+["'])(${SECRET_NAME})\\1(\\s*:\\s*)(?:${quoted(4)}|[^\\s,}\\]]+)`, 'gi'), `$1$2$1$3$1${HIDDEN}$1`],
-  [new RegExp(`(["'])(${SECRET_NAME})\\1(\\s*:\\s*)(?:${quoted(4)}|[^\\s,}\\]]+)`, 'gi'), `$1$2$1$3"${HIDDEN}"`],
-  // An object as Node prints it: { password: 'x' }
-  [new RegExp(`(?<![\\w-])(${SECRET_NAME}\\s*:\\s*)(?:${quoted(2)})`, 'gi'), `$1"${HIDDEN}"`],
+  [new RegExp(`(?<!\\\\)(\\\\+["'])(${SECRET_NAME})\\1(\\s*:\\s*)(?:${quoted(4)}|${NESTED}|[^\\s,}\\]]+)`, 'gi'), `$1$2$1$3$1${HIDDEN}$1`],
+  [new RegExp(`(["'])(${SECRET_NAME})\\1(\\s*:\\s*)(?:${quoted(4)}|${NESTED}|[^\\s,}\\]]+)`, 'gi'), `$1$2$1$3"${HIDDEN}"`],
+  // An object as Node prints it: { password: 'x' }. Not a label in a locator: getByLabel('Password:').
+  [new RegExp(`(?<![\\w-])(?<=[{,]\\s{0,40})(${SECRET_NAME}:\\s+)(?:"[^"\\n]*"|'(?:[^'\\\\\\n]|\\\\.)*')`, 'gi'), `$1"${HIDDEN}"`],
   [new RegExp(`(?<![\\w-])(${SECRET_NAME}\\s?=\\s?)("[^"\\n]*"|'[^'\\n]*'|\\[hidden\\]|[^\\s&;,"'<>)\\]]+)`, 'gi'), `$1${HIDDEN}`],
   [/(?<![\p{L}\p{N}._+-])[\p{L}\p{N}._+-]+(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, '[email]'],
 ];
 
-const LOGIN = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@'"`<>]+@/gi;
+/** `user:password@` of a URL. With a slash in the password, `host:3000/a@b` looks the same, so a port is no password. */
+const LOGIN = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)(?:[^\s/?#'"`<>]+@|[^\s/?#@:[\]'"`<>]*:(?!\d+[/?#])[^\s'"`<>]{1,200}?@)/gi;
 
 /** Matches a folder in text with either kind of slash, but not a longer name or the tail of another path. */
 function folderPattern(folder: string | null): RegExp | null {

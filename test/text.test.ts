@@ -32,6 +32,12 @@ const MASKED: [name: string, input: string, output: string][] = [
   ['JSON secret that was cut', '"{\\"token\\":\\"two words…', '"{\\"token\\":\\"[hidden]\\"'],
   ['cookies in JSON', '+  "cookie": "sid=2",\n+  "set-cookie": "sid=1; a=2",', '+  "cookie": "[hidden]",\n+  "set-cookie": "[hidden]",'],
   ['object as Node prints it', "{ password: 'x y', total: 5 }", '{ password: "[hidden]", total: 5 }'],
+  ['object over several lines', "{\n  total: 5,\n  password: 'x y'\n}", '{\n  total: 5,\n  password: "[hidden]"\n}'],
+  ['list of secrets', '{"secret":["a","b"],"total":5}', '{"secret":"[hidden]","total":5}'],
+  ['object with secrets', '{"credentials":{"user":"x","more":{"k":"y"},"key":"z"},"total":5}', '{"credentials":"[hidden]","total":5}'],
+  ['list of cookies in a diff', '+   "set-cookie": Array [\n+     "sid=1",\n+     "b=2",\n+   ],\n+   "a": 1', '+   "set-cookie": "[hidden]",\n+   "a": 1'],
+  ['login with a slash', 'at postgres://u:p/w@db:5432/shop', 'at postgres://db:5432/shop'],
+  ['login with an @', 'at https://u:p@w@shop.test/a', 'at https://shop.test/a'],
   ['basic login in a line', "curl -H 'Authorization: Basic YW5uOnB3' x", "curl -H 'Authorization: [hidden]' x"],
   ['login of a database', 'at mysql://root:pw@localhost:3306', 'at mysql://localhost:3306'],
   ['header line', 'cookie: sid=1; theme=dark', 'cookie: [hidden]'],
@@ -53,6 +59,10 @@ for (const [name, input, output] of MASKED) {
   });
 }
 
+test('an @ in a path does not hide the host', () => {
+  assert.equal(hide('http://localhost:3000/users/ann@example.com'), 'http://localhost:3000/users/[email]');
+});
+
 test('the login or host of a URL is not a folder', () => {
   const root = { root: '/app', home: '/root', patterns: [] };
   assert.equal(mask('mysql://root:pw@db:1 http://root/x http://x.test/app/home /root/x', root), 'mysql://db:1 http://root/x http://x.test/app/home ~/x');
@@ -67,7 +77,8 @@ test('mask hides Windows paths with either slash', () => {
 test('mask leaves ordinary text alone', () => {
   for (const text of [
     "getByLabel('Password')", 'The token is missing', 'Expected: "$20"', '/home/annabel/x', 'https://x.test/home/ann',
-    "locator('input[type=password]')", 'Is this ok? a=b', 'npm install @playwright/test', 'expect(received).toBe(expected)',
+    "locator('input[type=password]')", "getByLabel('Password:')", "getByRole('button', { name: 'API token:' })", "getByLabel('Name, password:').nth(1)", 'Expected: "Password:"',
+    'http://x.test/@ann', 'http://[::1]:3000/a/@b', 'Is this ok? a=b', 'npm install @playwright/test', 'expect(received).toBe(expected)',
   ]) assert.equal(hide(text), text);
 });
 
@@ -85,7 +96,7 @@ test('masking works in every field of a parsed error', () => {
 
 test('masking stays fast on long and awkward text', () => {
   const start = performance.now();
-  for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', '"token":"', "'token':", '\\"token\\":\\"', '\\', '\\"', 'token:', 'authorization:', 'a+', 'x\n', '1 | \n', 'strict mode violation: ', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
+  for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', '"token":"', "'token':", '\\"token\\":\\"', '\\', '\\"', 'token:', 'authorization:', '"token":[', '"token":{"a":[', '{ token: ', ', ', 'a://b:c', 'http://u:p/', 'Expected status code 500 ', 'a+', 'x\n', '1 | \n', 'strict mode violation: ', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
     parseError({ message: piece.repeat(Math.ceil(100_000 / piece.length)) }, null, options);
   }
   const ms = performance.now() - start;

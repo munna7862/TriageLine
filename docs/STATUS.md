@@ -82,8 +82,8 @@ Each task has its own commit. All commands ran on Linux, Node 22.24.0, Playwrigh
 
 ```text
 $ npm run verify
-# tests 259
-# pass 259
+# tests 268
+# pass 268
 # fail 0
   9 passed (1.5s)
 tune: 35 tests, 31 groups, 26 s
@@ -110,3 +110,11 @@ An independent agent reviewed `aeb9477..0874597` in a fresh clone: **FAIL**, wit
 | 9 minor | 8 fixed (D25 to D28 and tests), and typed text without its field is a known limit (D29) |
 
 16 of these changes were undone one at a time in a copy, and a test failed every time.
+
+The same agent checked the fixes at `0bfa3af`: **FAIL**, with 2 major and 4 minor findings. All 16 earlier ones were fixed or documented, except two remainders that are in this list.
+
+| Finding | Fix |
+|---|---|
+| Major, caused by a fix: a label such as `Password:` was read as a secret and broke the locator | `test/parse.test.ts`, `test/text.test.ts` |
+| Major: `Expected status code 500 but got 200` in a thrown error counted as a 500 | D24, `test/parse.test.ts` |
+| Minor: folder names in `configArg` when started outside the repository, lost lines for non-Latin test names, spec files read once per test, secrets in lists and in logins with `/` or `@` | `test/reporter.test.ts`, `test/text.test.ts` |

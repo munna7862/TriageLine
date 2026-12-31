@@ -18,7 +18,7 @@ export function forwardSlashes(path: string): string {
   return path.split(sep).join('/');
 }
 
-function isOutside(path: string): boolean {
+export function isOutside(path: string): boolean {
   return path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path);
 }
 

@@ -138,6 +138,25 @@ test('what a test looked for is not what happened', () => {
   }
 });
 
+test('a thrown text says what was expected and what happened', () => {
+  const status = (text: string) => parse(`Error: ${text}`).httpStatus;
+  for (const text of ['Expected status code 500 but got 200', 'expected 200, but expected status code 503', 'It should answer with status code 500', 'Got 200 instead of status code 500', 'status code 500 was expected, got 200']) {
+    assert.equal(status(text), null, text);
+  }
+  for (const text of ['Request failed with status code 500', 'Expected status code 200, got status code 500', 'expected 200 but the answer was status code 500', 'Expected status code 501 but received status code 500', 'Expected: 200\nReceived: status code 500']) {
+    assert.equal(status(text), 500, text);
+  }
+  assert.equal(parse('Error: Expected ETIMEDOUT but the call worked').netCode, null);
+  assert.equal(parse('Error: Expected 200 but got connect ECONNREFUSED 127.0.0.1:1').netCode, 'ECONNREFUSED');
+});
+
+test('a label with a colon keeps its locator', () => {
+  for (const label of ['Password:', 'API token:', 'Name, password:']) {
+    const parsed = parse(`Error: locator.fill: Error: strict mode violation: getByLabel('${label}') resolved to 2 elements:\n    1) <input/> aka getByLabel('${label}').first()\n`);
+    assert.deepEqual([parsed.locator, parsed.signals], [`getByLabel('${label}')`, ['strict-mode']]);
+  }
+});
+
 test('storeValues: false never keeps the user\'s message', () => {
   const { text } = parse('Error: I call expect(val-custom) here\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 2', false);
   assert.equal(text, 'expect(received).toBe(expected) // Object.is equality');

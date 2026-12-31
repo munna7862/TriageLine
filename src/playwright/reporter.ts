@@ -14,7 +14,7 @@ import { retryTime } from '../core/retry.ts';
 import { resultLine } from '../core/verdict.ts';
 import { testStatus } from '../core/status.ts';
 import { maskLine, type MaskOptions } from '../core/text.ts';
-import { displayPath, findRepoRoot, folderInRepo, forwardSlashes, readOrigin, repoRelative } from '../environment.ts';
+import { displayPath, findRepoRoot, folderInRepo, forwardSlashes, isOutside, readOrigin, repoRelative } from '../environment.ts';
 import { summaryMarkdown } from '../page/markdown.ts';
 import { dropPrevious, restorePrevious, REPORT_FILE, RESULTS_DIR, RUN_FILE, setAsidePrevious, writeReport, writeRun } from '../results.ts';
 import type { AnalysedRun, FailedAttempt, Location, RunFile, RunInfo, TestRecord } from '../types.ts';
@@ -128,12 +128,14 @@ export default class TriagelineReporter implements Reporter {
       workingDir: folderInRepo(root, process.cwd()),
       configArg: configArg(config.configFile, root),
     };
+    // Every spec file is read once, for all of its tests.
+    const files = new Map<string, string[]>();
     return {
       schemaVersion: 1,
       tool: VERSION,
       run,
       globalErrors: this.globalErrors.map((error) => parseError(error, null, maskOptions, settings.storeValues).text),
-      tests: tests.map((test) => testRecord(test, result.status, root, maskOptions, settings)),
+      tests: tests.map((test) => testRecord(test, result.status, root, maskOptions, settings, files)),
     };
   }
 }
@@ -151,8 +153,8 @@ function addJobSummary(run: AnalysedRun): void {
 
 function configArg(configFile: string | undefined, root: string): string | null {
   if (!configFile) return null;
-  // Folder names outside the repository are private. The dots also say that there is no command to run it again.
-  if (repoRelative(root, configFile) === basename(configFile) && dirname(configFile) !== root) return `…/${basename(configFile)}`;
+  // Folder names outside the repository are private, and so is the way from there into it. The dots also say that there is no command to run it again.
+  if ([configFile, process.cwd()].some((path) => isOutside(relative(root, path)))) return `…/${basename(configFile)}`;
   const isDefault = dirname(configFile) === process.cwd() && /^playwright\.config\.[cm]?[jt]s$/.test(basename(configFile));
   return isDefault ? null : forwardSlashes(relative(process.cwd(), configFile));
 }
@@ -165,7 +167,7 @@ function specFile(test: TestCase): string {
   return test.location.file;
 }
 
-function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: string, options: MaskOptions, settings: Config): TestRecord {
+function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: string, options: MaskOptions, settings: Config, files: Map<string, string[]>): TestRecord {
   const spec = specFile(test);
   const status = testStatus(
     { outcome: test.outcome(), expectedStatus: test.expectedStatus, last: test.results.at(-1) ?? null },
@@ -178,7 +180,7 @@ function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: st
     title: maskLine(test.titlePath().slice(3).join(' › '), options),
     project: test.parent.project()?.name ?? '',
     file: repoRelative(root, spec),
-    line: test.location.file === spec && startsCall(test.location) ? test.location.line : null,
+    line: test.location.file === spec && startsCall(test.location, files) ? test.location.line : null,
     status,
     durationMs: attempts.reduce((sum, attempt) => sum + attempt.durationMs, 0),
     attempts: attempts.length,
@@ -192,10 +194,12 @@ function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: st
  * Playwright 1.56.0 sometimes reports the line of the compiled file for an ES module (decision D22).
  * A line that cannot start a call is wrong, and without a line the re-run command takes the whole file.
  */
-export function startsCall({ file, line, column }: { file: string; line: number; column: number }): boolean {
+export function startsCall({ file, line, column }: { file: string; line: number; column: number }, files: Map<string, string[]> = new Map()): boolean {
   try {
+    const lines = files.get(file) ?? readFileSync(file, 'utf8').split('\n');
+    files.set(file, lines);
     // The name of the call, or in CommonJS files the bracket after it.
-    return /[\w$(]/.test(readFileSync(file, 'utf8').split('\n')[line - 1]?.[column - 1] ?? '');
+    return /[\p{L}\p{N}_$(]/u.test(lines[line - 1]?.[column - 1] ?? '');
   } catch {
     return true;
   }

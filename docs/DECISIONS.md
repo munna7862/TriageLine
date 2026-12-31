@@ -52,7 +52,7 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 
 **D23. Nothing is read from a response body or from source code.** Plan section 7.2 reads the fields from the full text. That text can hold the body of an answer after `Response text:` and, for `toThrow()`, lines of the test's source. Both can look like an error of Playwright, and a review found wrong causes because of it. They are now removed first. The call log that `failOnStatusCode` prints after the body is kept.
 
-**D24. What a test looked for is no evidence.** `getByText('Request failed with status code 500')` is not a 500. `netCode` and `status code 5xx` are only read from an error without a locator and without a check, or from the error that `not.toThrow()` or `resolves` quotes. `strict mode violation`, `element(s) not found` and `locator resolved to` only count where Playwright prints them, at the start of a line.
+**D24. What a test looked for is no evidence.** `getByText('Request failed with status code 500')` is not a 500. `netCode` and `status code 5xx` are only read from an error without a locator and without a check, or from the error that `not.toThrow()` or `resolves` quotes. `strict mode violation`, `element(s) not found` and `locator resolved to` only count where Playwright prints them, at the start of a line. In a thrown text, a code that comes after words such as "expected" or "should" does not count, unless "got", "but" or a similar word is in between. Some real failures then stay "To investigate", which is the safe side.
 
 **D25. A flaky `test.fail()` is explained by the attempt that did not end as expected.** Plan section 7.1 takes the last attempt with errors. Here that is the one that behaved as the user said.
 

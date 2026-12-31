@@ -102,7 +102,7 @@ export function parseError(error: RawError, location: Location | null, options: 
     action: first(/^\w*Error: (?:locator|page|frame|apiRequestContext)\.(\w+):/),
     expected: storeValues ? expected : null,
     received: storeValues ? received : null,
-    netCode: /net::(ERR_\w+)/.exec(thrown)?.[1] ?? /\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)\b/.exec(thrown)?.[1] ?? null,
+    netCode: happened(thrown, /net::(ERR_\w+)/g) ?? happened(thrown, /\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)\b/g),
     netTarget:
       originOf(first(/\b((?:https?|wss?):\/\/[^\s'"`<>]+)/i)) ??
       first(/(?<![\w.:-])((?:[\w-]+(?:\.[\w-]+)*|\[?[0-9a-f]*::[0-9a-f:]*\]?):\d{2,5})(?![\w.:-])/i),
@@ -122,6 +122,21 @@ function originOf(url: string | null): string | null {
   }
 }
 
+/**
+ * The first match that says what happened, not what should have happened: "Expected status code 500
+ * but got 200" is no 500. When that is not clear, it does not count.
+ */
+function happened(text: string, pattern: RegExp): string | null {
+  for (const line of text.split('\n')) {
+    for (const match of line.matchAll(pattern)) {
+      const wanted = /.*\b(?:expect\w*|should|wants?|wanted|must|instead of)\b(.*)$/i.exec(line.slice(0, match.index));
+      const answered = !wanted || /\b(?:got|but|was|received|returned|answered)\b/i.test(wanted[1]!);
+      if (answered && !/^\s*(?:(?:is|was|were) )?expected\b/i.test(line.slice(match.index + match[0].length))) return match[1]!;
+    }
+  }
+  return null;
+}
+
 /** The 5xx that a check or a request received. The first way that applies wins. */
 function httpStatusOf(full: string, thrown: string, matcher: string | null, expected: string | null, received: string | null): number | null {
   if (matcher && ['toBe', 'toEqual', 'toStrictEqual'].includes(matcher)) {
@@ -131,8 +146,10 @@ function httpStatusOf(full: string, thrown: string, matcher: string | null, expe
     (matcher === 'toBeOK' ? /^← (5\d\d)\b/m.exec(full) : null) ??
     // `failOnStatusCode`: "Error: apiRequestContext.get: 500 Internal Server Error"
     /^\w*Error: apiRequestContext\.\w+: (5\d\d) /.exec(full) ??
-    /status code (5\d\d)/.exec(thrown) ??
-    // `not.toThrow()` and `resolves` quote the error that the code threw.
-    /^(?:Error message|Rejected to value): .*status code (5\d\d)/m.exec(full);
-  return found ? Number(found[1]) : null;
+    null;
+  if (found) return Number(found[1]);
+  // `not.toThrow()` and `resolves` quote the error that the code threw.
+  const quoted = full.split('\n').filter((line) => /^(?:Error message|Rejected to value): /.test(line));
+  const status = happened([thrown, ...quoted].join('\n'), /status code (5\d\d)/g);
+  return status === null ? null : Number(status);
 }

@@ -121,12 +121,16 @@ test.afterAll(() => { throw new Error('after ' + secret(6)); });\n`,
       const { run } = project.run('repo/out/run.json');
       assert.equal(run.configArg, '…/pw.config.ts');
       assert.equal(rerunCommand(run, project.run('repo/out/run.json').tests), null);
+
+      project.write({ 'repo/e2e/pw.config.ts': configText('', "{ outputDir: '../out' }").replace("'tests'", "'../tests'") });
+      await project.playwright(['test', '-c', '../repo/e2e/pw.config.ts'], { cwd: project.path('private-folder') });
+      assert.equal(project.run('repo/out/run.json').run.configArg, '…/pw.config.ts', 'started outside the repository');
     }));
 
   test('a line that cannot start a test is not stored', () => {
-    const project = new Project('lines', { 'a.spec.ts': "// comment\ntest('a', () => {\n  run();\n});\n" });
+    const project = new Project('lines', { 'a.spec.ts': "// comment\ntest('a', () => {\n  run();\n});\nтест('b');\n" });
     const at = (line: number, column: number) => startsCall({ file: project.path('a.spec.ts'), line, column });
-    assert.deepEqual([at(2, 1), at(2, 5), at(3, 1), at(4, 1), at(5, 1), at(99, 1), at(3, 3)], [true, true, false, false, false, false, true]);
+    assert.deepEqual([at(2, 1), at(2, 5), at(3, 1), at(4, 1), at(6, 1), at(99, 1), at(3, 3), at(5, 1)], [true, true, false, false, false, false, true, true]);
     assert.equal(startsCall({ file: project.path('gone.ts'), line: 1, column: 1 }), true, 'a file that cannot be read says nothing');
     project.remove();
   });

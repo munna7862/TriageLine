@@ -18,7 +18,7 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 
 **D7. Two extra files.** `CLAUDE.md` only points to `AGENTS.md`, so Claude Code loads the rules by itself. `test/architecture.test.ts` turns rule 6 and the import rules of plan section 5.2 into a check. It reads the code with the TypeScript parser, so words in strings and comments do not count.
 
-**D8. CI installs no browser yet.** Nothing in `verify` opens one before Sprint 1. T1.1 adds the install step.
+**D8. CI installs no browser yet.** Nothing in `verify` opens one before Sprint 1. T1.3 adds the install step.
 
 ## Sprint 1
 

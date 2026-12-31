@@ -35,4 +35,6 @@ jobs:
         if: matrix.playwright != ''
         run: npm install --no-save --ignore-scripts --no-audit --no-fund @playwright/test@${{ matrix.playwright }}
       - run: npx --no-install playwright --version
+      # On Windows --with-deps only adds a media feature, which takes minutes and is not needed here.
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       - run: npm run verify

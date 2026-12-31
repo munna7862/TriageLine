@@ -15,6 +15,7 @@ import { displayPath, findRepoRoot, folderInRepo, forwardSlashes, readOrigin, re
 import { dropPrevious, restorePrevious, RESULTS_DIR, RUN_FILE, setAsidePrevious, writeRun } from '../results.ts';
 import type { FailedAttempt, Location, RunFile, RunInfo, TestRecord } from '../types.ts';
 import { VERSION } from '../version.ts';
+import { readEvidence } from './evidence.ts';
 
 export interface TriagelineReporterOptions {
   /** Name of this suite. Default: "default". */
@@ -148,6 +149,7 @@ function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: st
 function failedAttempt(results: TestResult[], root: string, options: MaskOptions): FailedAttempt | null {
   const result = results.findLast((r) => r.errors.length > 0) ?? results.at(-1);
   if (!result) return null;
+  const evidence = readEvidence(result.attachments, options);
   const primary = primaryIndex(result.errors);
   const error = result.errors[primary];
   return {
@@ -156,8 +158,8 @@ function failedAttempt(results: TestResult[], root: string, options: MaskOptions
     error: error ? parseError(error, location(error, root), options) : null,
     otherErrors: result.errors.filter((_, i) => i !== primary).map((other) => parseHeadline(other, options)),
     steps: stepTitles(result.steps).slice(-10).map((title) => maskLine(title, options)),
-    calls: null,
-    callsDropped: 0,
+    calls: evidence?.calls ?? null,
+    callsDropped: evidence?.dropped ?? 0,
     page: null,
   };
 }

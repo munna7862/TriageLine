@@ -82,14 +82,31 @@ Each task has its own commit. All commands ran on Linux, Node 22.24.0, Playwrigh
 
 ```text
 $ npm run verify
-# tests 242
-# pass 242
+# tests 259
+# pass 259
 # fail 0
   9 passed (1.5s)
-tune: 33 tests, 29 groups, 26 s
+tune: 35 tests, 31 groups, 26 s
 Precision: 100.0% (10 of 10 named causes are right)
-Coverage:  31.3% (10 of 32 failures got a name)
+Coverage:  29.4% (10 of 34 failures got a name)
 Everything is as listed in expected.json. The commands of 3 groups ran exactly their tests.
 ```
 
 The rules were written while looking at these seeds, so 100% says that they work as designed. It is not a measure of accuracy. That comes in Sprint 3 with the two sets nobody has seen.
+
+### Review
+
+An independent agent reviewed `aeb9477..0874597` in a fresh clone: **FAIL**, with 1 blocker, 6 major and 9 minor findings.
+
+| Finding | Fix |
+|---|---|
+| Blocker: a response body was read like an error of Playwright and named wrong causes | D23, seed S30, `test/parse.test.ts` |
+| Major: secrets in JSON that Playwright prints as a string | `test/text.test.ts` |
+| Major: source code stored for `not.toThrow()` | D23, `test/parse.test.ts` |
+| Major: `redact` not applied to the origin of calls | `test/reporter.test.ts` |
+| Major: a cause named from a text that the test looked for | D24, seed S31, `test/cause.test.ts` |
+| Major: `report` with `storeValues: false` left values in global errors | `test/rules.test.ts` |
+| Major: no test proved the masking of steps, other errors and call paths | `test/reporter.test.ts` |
+| 9 minor | 8 fixed (D25 to D28 and tests), and typed text without its field is a known limit (D29) |
+
+16 of these changes were undone one at a time in a copy, and a test failed every time.

@@ -27,6 +27,13 @@ const MASKED: [name: string, input: string, output: string][] = [
   ['JSON secret', '{"accessToken": "a\\"b", "total": 5}', '{"accessToken": "[hidden]", "total": 5}'],
   ['JSON secret that is a number', '{"cvv":123,"a":1}', '{"cvv":"[hidden]","a":1}'],
   ['object secret in single quotes', "{ 'client_secret': 'x y' }", "{ 'client_secret': \"[hidden]\" }"],
+  ['JSON secret in a string', 'Received: "{\\"token\\":\\"tok-1\\",\\"a\\":1}"', 'Received: "{\\"token\\":\\"[hidden]\\",\\"a\\":1}"'],
+  ['JSON secret in a string in a string', '"{\\"a\\":\\"{\\\\\\"password\\\\\\":\\\\\\"p \\\\\\\\\\\\\\"x\\\\\\\\\\\\\\" y\\\\\\"}\\"}"', '"{\\"a\\":\\"{\\\\\\"password\\\\\\":\\\\\\"[hidden]\\\\\\"}\\"}"'],
+  ['JSON secret that was cut', '"{\\"token\\":\\"two words…', '"{\\"token\\":\\"[hidden]\\"'],
+  ['cookies in JSON', '+  "cookie": "sid=2",\n+  "set-cookie": "sid=1; a=2",', '+  "cookie": "[hidden]",\n+  "set-cookie": "[hidden]",'],
+  ['object as Node prints it', "{ password: 'x y', total: 5 }", '{ password: "[hidden]", total: 5 }'],
+  ['basic login in a line', "curl -H 'Authorization: Basic YW5uOnB3' x", "curl -H 'Authorization: [hidden]' x"],
+  ['login of a database', 'at mysql://root:pw@localhost:3306', 'at mysql://localhost:3306'],
   ['header line', 'cookie: sid=1; theme=dark', 'cookie: [hidden]'],
   ['e-mail address', 'Hello ann.lee+x@mail.example.com!', 'Hello [email]!'],
   ['encoded e-mail address', '/users/ann%40example.com/orders', '/users/[email]/orders'],
@@ -45,6 +52,11 @@ for (const [name, input, output] of MASKED) {
     assert.equal(hide(output), output, 'masking twice changes nothing');
   });
 }
+
+test('the login or host of a URL is not a folder', () => {
+  const root = { root: '/app', home: '/root', patterns: [] };
+  assert.equal(mask('mysql://root:pw@db:1 http://root/x http://x.test/app/home /root/x', root), 'mysql://db:1 http://root/x http://x.test/app/home ~/x');
+});
 
 test('mask hides Windows paths with either slash', () => {
   const windows = { root: 'C:\\Users\\Ann\\shop', home: 'C:\\Users\\Ann', patterns: [] };
@@ -73,7 +85,7 @@ test('masking works in every field of a parsed error', () => {
 
 test('masking stays fast on long and awkward text', () => {
   const start = performance.now();
-  for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
+  for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', '"token":"', "'token':", '\\"token\\":\\"', '\\', '\\"', 'token:', 'authorization:', 'a+', 'x\n', '1 | \n', 'strict mode violation: ', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
     parseError({ message: piece.repeat(Math.ceil(100_000 / piece.length)) }, null, options);
   }
   const ms = performance.now() - start;

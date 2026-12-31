@@ -1,4 +1,5 @@
 import type { FailedAttempt, RunFile } from '../types.ts';
+import { parseHeadline } from './parse.ts';
 import { mask, NO_MASK_OPTIONS } from './text.ts';
 
 export interface PrivacySettings {
@@ -32,7 +33,7 @@ export function applyPrivacy(file: RunFile, { redact, storeValues, pageClues }: 
   });
   return {
     ...file,
-    globalErrors: file.globalErrors.map(hide),
+    globalErrors: file.globalErrors.map((text) => (storeValues ? hide(text) : parseHeadline({ message: text }, options))),
     tests: file.tests.map((test) => ({ ...test, title: hide(test.title), failure: test.failure && attempt(test.failure) })),
   };
 }

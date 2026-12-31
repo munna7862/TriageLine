@@ -33,7 +33,9 @@ export function groupKey({ test, diagnosis: { rule }, call, custom }: Diagnosed)
     return ['loc', rule, error?.matcher ?? error?.action, locator, file].join('|');
   }
   // In a shared page object, the line joins its tests. In a spec file, every test stands alone.
-  const place = file === test.file ? test.title : String(error?.location?.line);
+  // Titles that differ only in a hidden part look the same, so these tests are told apart by their id.
+  const title = /\[(?:hidden|email)\]/.test(test.title) ? `${test.title}|${test.id}` : test.title;
+  const place = file === test.file ? title : String(error?.location?.line);
   if (locator && rule === 'value-mismatch') return ['val', error?.matcher, locator, file, place].join('|');
   return ['msg', rule, headline, file, place].join('|');
 }

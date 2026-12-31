@@ -49,3 +49,17 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 **D21. `bench:tune` also runs three re-run commands** (two files, a serial block, a page object) and checks that exactly their tests ran. On Windows with a Playwright version that matches files by URL (seen in 1.56.0), a path with a space does not match its re-run command. Newer versions are fine.
 
 **D22. Playwright 1.56.0 can report wrong line numbers for ES modules.** On a busy machine it sometimes gives the line of the compiled file, because the line table arrives from another thread too late. Seen in CI and reproduced with 1.56.0 on one core (`S15a` on line 2 instead of 3), not seen with 1.66.1. It affects source links, and re-run commands that then find no test. Triageline stores no line when the text at that place cannot start a call, and the command then takes the whole file. A wrong line that happens to look right cannot be noticed. The seeds and the small test projects are CommonJS, where the problem does not occur and which both adoption repositories use too. The seeds therefore use the built package, and `npm run bench:tune` builds it first.
+
+**D23. Nothing is read from a response body or from source code.** Plan section 7.2 reads the fields from the full text. That text can hold the body of an answer after `Response text:` and, for `toThrow()`, lines of the test's source. Both can look like an error of Playwright, and a review found wrong causes because of it. They are now removed first. The call log that `failOnStatusCode` prints after the body is kept.
+
+**D24. What a test looked for is no evidence.** `getByText('Request failed with status code 500')` is not a 500. `netCode` and `status code 5xx` are only read from an error without a locator and without a check, or from the error that `not.toThrow()` or `resolves` quotes. `strict mode violation`, `element(s) not found` and `locator resolved to` only count where Playwright prints them, at the start of a line.
+
+**D25. A flaky `test.fail()` is explained by the attempt that did not end as expected.** Plan section 7.1 takes the last attempt with errors. Here that is the one that behaved as the user said.
+
+**D26. "No API call of the page failed".** The plan's sentence ends with "no API call failed". The fixture does not see calls of the `request` fixture or of a context that the test opens itself, so the sentence says what was looked at.
+
+**D27. A config outside the repository is stored as `…/name.ts`.** The dots keep folder names private and also mean that there is no command to run the tests again.
+
+**D28. Titles that hold hidden text are grouped by test id,** because two different titles can look the same after masking.
+
+**D29. More known limits, for the README in Sprint 3.** Text that was typed can be stored when its field is gone and the page repeats it in a heading or a name, such as "Results for …". When the repository root is a short folder such as `/app`, a web path such as `/app/home` in an error text loses that part. Paths of recorded calls are not changed.

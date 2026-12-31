@@ -1,7 +1,8 @@
 /** The reporter in the real test runner: every row of both tables in plan section 3. */
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
+import { rerunCommand } from '../src/core/rerun.ts';
 import { startsCall } from '../src/playwright/reporter.ts';
 import { configText, ES_MODULES, find, Project, statuses } from './helpers/project.ts';
 
@@ -77,6 +78,49 @@ test.describe('hook', () => { test.beforeAll(() => { throw new Error('no databas
       assert.equal(helper.failure?.error?.location?.file, 'tests/helper.ts');
       assert.equal(find(run, 'passes').failure, null);
       assert.ok(!JSON.stringify(run).includes(JSON.stringify(project.dir).slice(1, -1)), 'no absolute path is stored');
+    }));
+
+  test('secrets are hidden in every stored field', () =>
+    withProject('secrets', {
+      'playwright.config.ts': configText(),
+      'triageline.config.json': '{ "redact": ["corp-acme"] }',
+      'tests/a.spec.ts': `${HEAD}
+const secret = (n) => 'password=leak-' + n + ' corp-acme-' + n;
+test('title ' + secret(1), async ({}, info) => {
+  await test.step('step ' + secret(2), async () => {});
+  const call = { method: 'GET', origin: 'http://corp-acme.test', path: '/api/corp-acme/token=leak-3', status: 404, failure: null };
+  const page = { path: '/corp-acme', heading: 'corp-acme', near: { kind: 'similar', role: 'button', name: 'corp-acme' } };
+  await info.attach('triageline-evidence', { contentType: 'application/json', body: JSON.stringify({ schemaVersion: 1, calls: [call], dropped: 0, page }) });
+  expect.soft('a').toBe('b');
+  expect.soft(1, 'soft ' + secret(4)).toBe(2);
+  throw new Error('last ' + secret(5));
+});
+test.afterAll(() => { throw new Error('after ' + secret(6)); });\n`,
+    }, async (project) => {
+      await project.playwright();
+      const [test] = project.run().tests;
+      assert.equal(test!.failure!.otherErrors.length >= 2, true);
+      assert.deepEqual([test!.failure!.steps.length, test!.failure!.calls?.length, test!.failure!.page?.heading], [1, 1, '[hidden]']);
+      for (const file of ['run.json', 'report.html']) assert.doesNotMatch(readFileSync(project.path(`triageline-results/${file}`), 'utf8'), /leak-|corp-acme/, file);
+    }));
+
+  test('a flaky test.fail() is explained by the attempt that passed', () =>
+    withProject('flaky-fail', {
+      'playwright.config.ts': configText('retries: 1,'),
+      'tests/a.spec.ts': `${HEAD}test('known bug', async ({}, info) => { test.fail(); if (info.retry) notDefined(); });\n`,
+    }, async (project) => {
+      await project.playwright();
+      const found = find(project.run(), 'known bug');
+      assert.deepEqual([found.status, found.failure?.status, found.failure?.error], ['flaky', 'passed', null]);
+    }));
+
+  test('a config outside the repository: no folder names and no command', () =>
+    withProject('outside', { 'repo/.git/HEAD': '', 'repo/tests/a.spec.ts': `${HEAD}test('fails', () => { expect(1).toBe(2); });\n`,
+      'private-folder/pw.config.ts': configText('', "{ outputDir: '../repo/out' }").replace("'tests'", "'../repo/tests'") }, async (project) => {
+      await project.playwright(['test', '-c', '../private-folder/pw.config.ts'], { cwd: project.path('repo') });
+      const { run } = project.run('repo/out/run.json');
+      assert.equal(run.configArg, '…/pw.config.ts');
+      assert.equal(rerunCommand(run, project.run('repo/out/run.json').tests), null);
     }));
 
   test('a line that cannot start a test is not stored', () => {

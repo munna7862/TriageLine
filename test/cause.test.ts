@@ -109,10 +109,10 @@ test('the decisive call: last one, without 4xx, cancelled, ignored and non-Chrom
 test('reasons say what is known, and about API calls only what was seen', () => {
   const reason = (...args: Parameters<typeof attempt>) => diagnose(attempt(...args)).reason;
   assert.equal(reason(TEXT.missing(), { calls: [call(500)] }), 'GET /api/cart answered 500 during the test.');
-  assert.equal(reason(TEXT.missing()), "getByRole('button', { name: 'Pay now' }) never appeared, and no API call failed.");
+  assert.equal(reason(TEXT.missing()), "getByRole('button', { name: 'Pay now' }) never appeared, and no API call of the page failed.");
   assert.equal(reason(TEXT.missing(), { calls: null }), "getByRole('button', { name: 'Pay now' }) never appeared. API calls were not recorded for this test.");
   assert.equal(reason(TEXT.missing(), { calls: [call(404)] }), "getByRole('button', { name: 'Pay now' }) never appeared.");
-  assert.equal(reason(TEXT.mismatch()), 'The page showed "$0" but the test expected "$20", and no API call failed.');
+  assert.equal(reason(TEXT.mismatch()), 'The page showed "$0" but the test expected "$20", and no API call of the page failed.');
   assert.equal(reason(TEXT.value(), { calls: null }), 'The test got 2 but expected 1. API calls were not recorded for this test.');
   assert.equal(reason(TEXT.notReady()), "getByRole('button', { name: 'Go' }) was found, but the click did not finish. It may be disabled, hidden, covered, or waiting for something.");
 });
@@ -128,3 +128,13 @@ for (const { version, samples } of VERSIONS) {
     }
   });
 }
+
+test('text that a test looked for never names a cause', () => {
+  const rule = (message: string) => diagnose(attempt(message, { calls: [] })).rule;
+  for (const words of ['Request failed with status code 500', 'ETIMEDOUT', 'net::ERR_CONNECTION_REFUSED', 'strict mode violation: a resolved to 2 elements', "Executable doesn't exist at /x"]) {
+    const locator = `getByText('${words}')`;
+    assert.equal(rule(TEXT.missing(locator)), 'element-missing', words);
+    assert.equal(rule(TEXT.notFound(locator)), 'element-missing', words);
+    assert.equal(rule(TEXT.mismatch(undefined, `"${words}"`)), 'value-mismatch', words);
+  }
+});

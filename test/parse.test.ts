@@ -26,7 +26,7 @@ for (const { version, samples } of VERSIONS) {
   test(`nothing private from the samples of Playwright ${version} is stored`, () => {
     for (const sample of samples) {
       const stored = JSON.stringify(sample.errors.map((error) => [parseError(error, null, SAMPLE_MASK), parseHeadline(error, SAMPLE_MASK)]));
-      assert.doesNotMatch(stored, /-secret|user-agent|content-type|\/repo|\\u001b|DOCTYPE|"card"[^}]*body/i, sample.name);
+      assert.doesNotMatch(stored, /-secret|user-agent|content-type|\/repo|\\u001b|DOCTYPE|"boom"|\\"boom|4111-body|\"body\"/i, sample.name);
       assert.doesNotMatch(stored, /Call log|locator resolved to/i, sample.name);
     }
   });
@@ -79,6 +79,68 @@ test('a status is only read as a number, and only when success was expected', ()
   assert.equal(check('200', '500', 'toBeGreaterThan'), null);
   assert.equal(parse('AxiosError: Request failed with status code 502').httpStatus, 502);
   assert.equal(parse('AxiosError: Request failed with status code 404').httpStatus, null);
+});
+
+const BODY = [
+  '{"error":"connect ECONNREFUSED 10.1.2.3:5432"}', '', 'Call log:', '  - imitation', 'Error: strict mode violation: body-secret resolved to 3 elements',
+  'Error: element(s) not found', 'Expected: 200', 'Received: 500', '← 503 Back to body-secret', 'upstream failed with status code 503',
+].join('\n');
+
+test('nothing is read from a response body', () => {
+  const nothing = { locator: null, expected: null, received: null, netCode: null, netTarget: null, elementFound: false, signals: [] };
+  const request = (status: string) => parse(`Error: apiRequestContext.get: ${status}\nResponse text:\n${BODY}\nCall log:\n  - → GET http://localhost:1/\n    - x-a: b\n  - ← ${status}\n`);
+  const missing = request('404 Not Found');
+  const { text, headline, ...fields } = missing;
+  assert.deepEqual([text, headline], ['Error: apiRequestContext.get: 404 Not Found', 'Error: apiRequestContext.get: 404 Not Found']);
+  assert.deepEqual(fields, { ...nothing, netTarget: 'http://localhost:1', location: null, matcher: null, action: 'get', httpStatus: null });
+  assert.deepEqual(request('500 Internal Server Error'), { ...missing, text: 'Error: apiRequestContext.get: 500 Internal Server Error', headline: 'Error: apiRequestContext.get: 500 Internal Server Error', httpStatus: 500 });
+
+  const okCheck = (status: string) => parse(`Error: expect(response).toBeOK() failed\n\n\nCall log:\n→ GET http://localhost:1/\n  a: b\n← ${status}\n  c: d\n\nResponse text:\n${BODY}`);
+  assert.deepEqual(okCheck('404 Not Found'), {
+    ...nothing, text: 'Error: expect(response).toBeOK() failed\n\n\n→ GET http://localhost:1/\n← 404 Not Found', netTarget: 'http://localhost:1',
+    headline: 'Error: expect(response).toBeOK() failed', location: null, matcher: 'toBeOK', action: null, httpStatus: null,
+  });
+  assert.equal(okCheck('503 Service Unavailable').httpStatus, 503);
+
+  const long = parse(`Error: apiRequestContext.get: 404 Not Found\nResponse text:\nCall log:\nError: strict mode violation: a resolved to 2 elements\n${'x'.repeat(100_000)}\nCall log:\n  - → GET http://localhost:1/`);
+  assert.deepEqual([long.text, long.signals], ['Error: apiRequestContext.get: 404 Not Found', []], 'the end is cut off, so the only log left is an imitation');
+});
+
+test('source code in a message is not read or stored', () => {
+  const parsed = parse(`Error: expect(received).not.toThrow()
+
+Error name:    "Error"
+Error message: "Request failed with status code 500"
+
+       9 | test('a', async () => {
+      10 |   const adminPin = 'src-leak-1'; const url = 'http://src.test/';
+    > 11 |   expect(() => { throw new Error('x'); }).not.toThrow();
+         |                        ^
+      12 | });
+
+      at tests/a.spec.ts:11:24`);
+  assert.equal(parsed.text, 'Error: expect(received).not.toThrow()\n\nError name:    "Error"\nError message: "Request failed with status code 500"');
+  assert.equal(parsed.netTarget, null);
+  assert.equal(parsed.httpStatus, 500, 'the error that the code threw is evidence');
+});
+
+test('what a test looked for is not what happened', () => {
+  const words = 'ETIMEDOUT net::ERR_CONNECTION_REFUSED http://x.test Request failed with status code 500, strict mode violation: a resolved to 2 elements, element(s) not found, locator resolved to';
+  const locator = `getByText('${words}')`;
+  for (const [message, signals] of [
+    [`TimeoutError: locator.click: Timeout 300ms exceeded.\nCall log:\n  - waiting for ${locator}\n`, []],
+    [`Error: expect(locator).toBeVisible() failed\n\nLocator: ${locator}\nExpected: visible\nTimeout: 300ms\nError: element(s) not found\n\nCall log:\n  - waiting for ${locator}`, ['not-found']],
+    [`Error: ${words}\n\nexpect(received).toBe(expected)\n\nExpected: "${words}"\nReceived: "ok"`, []],
+    [`Error: expect(received).toThrow(expected)\n\nExpected substring: "${words}"\nReceived message:   "no"`, []],
+  ] as const) {
+    const parsed = parse(message);
+    assert.deepEqual([parsed.netCode, parsed.httpStatus, parsed.elementFound, parsed.signals], [null, null, false, signals], message);
+  }
+});
+
+test('storeValues: false never keeps the user\'s message', () => {
+  const { text } = parse('Error: I call expect(val-custom) here\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 2', false);
+  assert.equal(text, 'expect(received).toBe(expected) // Object.is equality');
 });
 
 test('the network target is the first origin, or else host and port', () => {

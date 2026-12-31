@@ -32,9 +32,8 @@ function longestRun(text: string): string {
   return (text.match(/`+/g) ?? []).reduce((longest, run) => (run.length > longest.length ? run : longest), '');
 }
 
-/** One group for an issue. */
-export function groupMarkdown(run: AnalysedRun, group: FailureGroup): string {
-  const tests = group.testIds.map((id) => run.tests.find((test) => test.id === id)!);
+/** One group for an issue. Pass its tests when they are known: looking them up is slow in a very long run. */
+export function groupMarkdown(run: AnalysedRun, group: FailureGroup, tests: TestRecord[] = group.testIds.map((id) => run.tests.find((test) => test.id === id)!)): string {
   const first = tests[0]!;
   const { diagnosis } = group;
   const clue = clueText(tests);

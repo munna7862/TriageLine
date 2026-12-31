@@ -83,3 +83,8 @@ test('S28 a returning customer can pay', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Pay now' }).click();
 });
+
+test('S31 a failed payment shows its error', async ({ page }) => {
+  await page.goto('/cart');
+  await expect(page.getByText('Payment failed with status code 500')).toBeVisible();
+});

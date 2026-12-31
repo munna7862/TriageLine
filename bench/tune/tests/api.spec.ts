@@ -25,3 +25,7 @@ test('S26 the stock service answers', async () => {
   const response = await fetch('http://localhost:45998/api/stock');
   expect(response.ok).toBe(true);
 });
+
+test('S30 the voucher can be read', async ({ request }) => {
+  await request.get('/api/voucher', { ...withFault('no-voucher'), failOnStatusCode: true });
+});

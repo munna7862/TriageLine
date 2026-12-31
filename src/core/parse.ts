@@ -13,10 +13,29 @@ const MAX_HEADLINE = 200;
 const MAX_FIELD = 500;
 
 const TIMEOUT_ONLY = /^Test timeout of \d+ms exceeded/;
+/** At the start of a line, after `Error: locator.click: Error: ` or `Error: `. Elsewhere it is a text that the test looked for. */
+const STRICT_MODE = /^(?:[\w.]+: )*strict mode violation: (.+?) resolved to \d+ elements/m;
 const LOG_START = /^(Call log|Call Log|=+ logs =+):?/;
 
+/** A line of the user's source code: `> 12 |   expect(…)`, or the marker below it. */
+const CODE_FRAME = /^\s*(?:>\s*)?\d+ \||^\s+\|/;
+
+/**
+ * The text without the parts that are not Playwright's own words. An answer of the app and source
+ * code can hold anything, also text that looks like an error, so no field may be read from them.
+ */
 function rawText(error: RawError): string {
-  return stripAnsi((error.message ?? error.value ?? '').slice(0, MAX_RAW));
+  const raw = error.message ?? error.value ?? '';
+  let lines = stripAnsi(raw.slice(0, MAX_RAW)).split('\n');
+  const body = lines.findIndex((line) => /^Response text:/.test(line));
+  if (body !== -1) {
+    const own = lines.slice(0, body);
+    // `failOnStatusCode` prints its call log after the body. The body can imitate one, but the last one is real,
+    // unless the text was cut or the log came first.
+    const log = raw.length > MAX_RAW || own.some((line) => LOG_START.test(line)) ? -1 : lines.findLastIndex((line) => line === 'Call log:');
+    lines = log === -1 ? own : [...own, ...lines.slice(log)];
+  }
+  return lines.filter((line) => !CODE_FRAME.test(line)).join('\n');
 }
 
 /** The first error that is not just the test's timeout (7.2, step 2). */
@@ -24,23 +43,26 @@ export function primaryIndex(errors: RawError[]): number {
   return Math.max(0, errors.findIndex((error) => !TIMEOUT_ONLY.test(rawText(error))));
 }
 
-/** Drops call logs, headers, bodies and stack lines. */
+/** Drops call logs, headers and stack lines. */
 function clean(text: string): string {
   const lines = text.split('\n');
   const kept: string[] = [];
   const isOkCheck = /\.toBeOK\(/.test(text);
   let cut = false;
   for (const line of lines) {
-    // With `failOnStatusCode`, Playwright prints the response body before the call log.
-    if (LOG_START.test(line) || /^Response text:/.test(line)) cut = true;
+    if (LOG_START.test(line)) cut = true;
     if (cut ? isOkCheck && /^[→←]/.test(line) : !/^\s+at /.test(line)) kept.push(line);
   }
   return kept.join('\n').trim();
 }
 
+const EXPECT_LINE = /expect\((?:locator|page|received|response)\)\./;
+
 function headlineOf(cleaned: string): string {
   const lines = cleaned.split('\n').map((line) => line.trim()).filter(Boolean);
-  return truncate(lines.find((line) => line.includes('expect(')) ?? lines[0] ?? '', MAX_HEADLINE);
+  // Playwright's own line first: the user's message can contain "expect(" too.
+  const check = lines.find((line) => EXPECT_LINE.test(line)) ?? lines.find((line) => line.includes('expect('));
+  return truncate(check ?? lines[0] ?? '', MAX_HEADLINE);
 }
 
 export function parseHeadline(error: RawError, options: MaskOptions): string {
@@ -64,11 +86,13 @@ export function parseError(error: RawError, location: Location | null, options: 
   const received = first(/^Received[^:\n]*:[ \t]*(.+)$/m);
   const locator =
     first(/^Locator:\s+(.+)$/m) ??
-    first(/strict mode violation: (.+?) resolved to/) ??
+    first(STRICT_MODE) ??
     first(/waiting for ((?:getBy|locator|frameLocator)\S.*?)(?: to be .*)?$/m);
   const signals: ParsedError['signals'] = [];
-  if (full.includes('strict mode violation')) signals.push('strict-mode');
-  if (full.includes('element(s) not found')) signals.push('not-found');
+  if (STRICT_MODE.test(full)) signals.push('strict-mode');
+  if (/^(?:Error: )?element\(s\) not found/m.test(full)) signals.push('not-found');
+  // What a test looked for is not what happened, so a locator or a check says nothing about the network.
+  const thrown = matcher === null && locator === null ? cleaned : '';
   return {
     text: storeValues ? truncate(cleaned, MAX_TEXT) : headline,
     headline,
@@ -78,13 +102,13 @@ export function parseError(error: RawError, location: Location | null, options: 
     action: first(/^\w*Error: (?:locator|page|frame|apiRequestContext)\.(\w+):/),
     expected: storeValues ? expected : null,
     received: storeValues ? received : null,
-    netCode: first(/net::(ERR_\w+)/) ?? first(/\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)\b/),
+    netCode: /net::(ERR_\w+)/.exec(thrown)?.[1] ?? /\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)\b/.exec(thrown)?.[1] ?? null,
     netTarget:
       originOf(first(/\b((?:https?|wss?):\/\/[^\s'"`<>]+)/i)) ??
       first(/(?<![\w.:-])((?:[\w-]+(?:\.[\w-]+)*|\[?[0-9a-f]*::[0-9a-f:]*\]?):\d{2,5})(?![\w.:-])/i),
-    httpStatus: httpStatusOf(full, matcher, expected, received),
+    httpStatus: httpStatusOf(full, thrown, matcher, expected, received),
     // Newer versions log "locator resolved to <html>" for checks on the page, where there is no locator.
-    elementFound: locator !== null && full.includes('locator resolved to'),
+    elementFound: locator !== null && /^[\s-]*(?:\d+ × )?locator resolved to /m.test(full),
     signals,
   };
 }
@@ -99,7 +123,7 @@ function originOf(url: string | null): string | null {
 }
 
 /** The 5xx that a check or a request received. The first way that applies wins. */
-function httpStatusOf(full: string, matcher: string | null, expected: string | null, received: string | null): number | null {
+function httpStatusOf(full: string, thrown: string, matcher: string | null, expected: string | null, received: string | null): number | null {
   if (matcher && ['toBe', 'toEqual', 'toStrictEqual'].includes(matcher)) {
     if (/^(500|502|503|504)$/.test(received ?? '') && /^(200|201|202|204)$/.test(expected ?? '')) return Number(received);
   }
@@ -107,6 +131,8 @@ function httpStatusOf(full: string, matcher: string | null, expected: string | n
     (matcher === 'toBeOK' ? /^← (5\d\d)\b/m.exec(full) : null) ??
     // `failOnStatusCode`: "Error: apiRequestContext.get: 500 Internal Server Error"
     /^\w*Error: apiRequestContext\.\w+: (5\d\d) /.exec(full) ??
-    /status code (5\d\d)/.exec(full);
+    /status code (5\d\d)/.exec(thrown) ??
+    // `not.toThrow()` and `resolves` quote the error that the code threw.
+    /^(?:Error message|Rejected to value): .*status code (5\d\d)/m.exec(full);
   return found ? Number(found[1]) : null;
 }

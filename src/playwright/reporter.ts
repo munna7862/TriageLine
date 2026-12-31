@@ -126,7 +126,7 @@ export default class TriagelineReporter implements Reporter {
       missingShards: [],
       ...readOrigin(process.env, root),
       workingDir: folderInRepo(root, process.cwd()),
-      configArg: configArg(config.configFile),
+      configArg: configArg(config.configFile, root),
     };
     return {
       schemaVersion: 1,
@@ -149,8 +149,10 @@ function addJobSummary(run: AnalysedRun): void {
   }
 }
 
-function configArg(configFile: string | undefined): string | null {
+function configArg(configFile: string | undefined, root: string): string | null {
   if (!configFile) return null;
+  // Folder names outside the repository are private. The dots also say that there is no command to run it again.
+  if (repoRelative(root, configFile) === basename(configFile) && dirname(configFile) !== root) return `…/${basename(configFile)}`;
   const isDefault = dirname(configFile) === process.cwd() && /^playwright\.config\.[cm]?[jt]s$/.test(basename(configFile));
   return isDefault ? null : forwardSlashes(relative(process.cwd(), configFile));
 }
@@ -181,7 +183,7 @@ function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: st
     durationMs: attempts.reduce((sum, attempt) => sum + attempt.durationMs, 0),
     attempts: attempts.length,
     retryMs: retryTime(status, attempts),
-    failure: status === 'failed' || status === 'flaky' ? failedAttempt(test.results, root, options, settings) : null,
+    failure: status === 'failed' || status === 'flaky' ? failedAttempt(test.results, test.expectedStatus, root, options, settings) : null,
     diagnosis: null,
   };
 }
@@ -199,9 +201,14 @@ export function startsCall({ file, line, column }: { file: string; line: number;
   }
 }
 
-/** The attempt that decides the test: the last one with errors, or a `test.fail()` that passed. */
-function failedAttempt(results: TestResult[], root: string, options: MaskOptions, { storeValues, pageClues }: Config): FailedAttempt | null {
-  const result = results.findLast((r) => r.errors.length > 0) ?? results.at(-1);
+/**
+ * The attempt that decides the test: the last one that did not end as expected. In a flaky
+ * `test.fail()`, that is the one that passed, and the later error is the one the user wanted.
+ */
+function failedAttempt(results: TestResult[], expected: TestCase['expectedStatus'], root: string, options: MaskOptions, { storeValues, pageClues }: Config): FailedAttempt | null {
+  const result =
+    results.findLast((r) => r.status !== expected && r.status !== 'skipped' && r.status !== 'interrupted') ??
+    results.findLast((r) => r.errors.length > 0) ?? results.at(-1);
   if (!result) return null;
   const evidence = readEvidence(result.attachments, options);
   const primary = primaryIndex(result.errors);

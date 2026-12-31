@@ -35,10 +35,10 @@ export function describeCall(call: FailedCall): string {
   return call.status !== null ? `${endpointOf(call)} answered ${call.status}` : `${endpointOf(call)} got no answer (${call.failure})`;
 }
 
-/** Only says that no call failed when the fixture was there to see it. */
+/** Only says that no call failed when the fixture was there to see it. It does not see calls of the `request` fixture. */
 function withCalls(sentence: string, calls: FailedCall[] | null): string {
   if (calls === null) return `${sentence}. API calls were not recorded for this test.`;
-  return calls.length === 0 ? `${sentence}, and no API call failed.` : `${sentence}.`;
+  return calls.length === 0 ? `${sentence}, and no API call of the page failed.` : `${sentence}.`;
 }
 
 function diagnosis(rule: string, cause: Diagnosis['cause'], reason: string, nextStep: string, lean: Diagnosis['lean'] = null): Diagnosis {
@@ -70,7 +70,7 @@ export function diagnose(attempt: FailedAttempt, ignore: IgnoreCall = () => fals
       ? diagnosis('passed-unexpectedly', 'unknown', 'The test is marked as expected to fail, but it passed.', 'Check whether the bug was fixed. If so, remove test.fail().')
       : diagnosis('unrecognised', 'unknown', 'The test failed without an error text.', 'Look at the Playwright report of this run.');
   }
-  if (/Executable doesn't exist at/.test(error.text)) {
+  if (!error.matcher && !error.locator && /Executable doesn't exist at/.test(error.text)) {
     return diagnosis('browser-missing', 'environment', 'The browser is not installed on the machine that ran the test.', 'Run npx playwright install before the tests.');
   }
   if (!error.matcher && error.netCode && CONNECTION_CODES.has(error.netCode)) {

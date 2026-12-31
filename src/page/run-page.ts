@@ -98,7 +98,7 @@ ${notRecorded && html`<p class="note">API calls were not recorded for ${tests.le
 ${clue && html`<p class="clue">${clue}</p>`}
 <p class="next"><strong>Next:</strong> ${diagnosis.nextStep}</p>
 ${rerun && html`<p class="again">${rerun.workingDir === null ? 'Run again:' : html`Run in <code>${rerun.workingDir}</code>:`}</p><pre>${rerun.command}</pre>`}
-<div class="actions"><button type="button" hidden data-copy="${groupMarkdown(run, group)}">Copy as Markdown</button>
+<div class="actions"><button type="button" hidden data-copy="${groupMarkdown(run, group, tests)}">Copy as Markdown</button>
 ${rerun && html`<button type="button" hidden data-copy="${rerun.command}">Copy command</button>`}</div>
 <details><summary>Show ${tests.length === 1 ? 'the test' : `the ${tests.length} tests`} and the evidence</summary>
 <ul class="tests">${tests.map((test) => failedTest(run, test))}</ul></details>

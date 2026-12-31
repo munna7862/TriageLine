@@ -77,6 +77,8 @@ test('settings also apply to a run file that was written before', () => {
   assert.equal(after.tests[0]!.failure!.error!.expected, '"[hidden]"');
   assert.equal(after.tests[0]!.failure!.page!.path, '/a');
 
+  const early = { ...before, globalErrors: ['Error: expect(received).toBe(expected)\n\nExpected: 1\nReceived: "gval-1"'] };
+  assert.deepEqual(applyPrivacy(early, { redact: [], storeValues: false, pageClues: true }).globalErrors, ['Error: expect(received).toBe(expected)']);
   const hidden = applyPrivacy(before, { redact: [], storeValues: false, pageClues: true }).tests[0]!.failure!;
   assert.deepEqual([hidden.error!.expected, hidden.error!.received, hidden.page], [null, null, null]);
   assert.equal(hidden.error!.text, hidden.error!.headline);

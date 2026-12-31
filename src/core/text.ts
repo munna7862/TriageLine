@@ -24,8 +24,13 @@ export function truncate(text: string, max: number): string {
 }
 
 const SECRET_NAME =
-  '[\\w-]*(?:password|passwd|pwd|passphrase|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|cvv|cvc|card[-_]?number|session[-_]?id|credentials?|authorization)';
+  '[\\w-]*(?:password|passwd|pwd|passphrase|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|cvv|cvc|card[-_]?number|session[-_]?id|credentials?|authorization|(?:set-)?cookie)';
 const HIDDEN = '[hidden]';
+/**
+ * A value in quotes. The quotes can have backslashes in front, when Playwright prints JSON text as a string.
+ * The end is the same quote with the same number of backslashes, or the end of the line when it was cut.
+ */
+const quoted = (group: number) => `(\\\\*["'])[^\\n]*?(?<!\\\\)\\${group}|\\\\*["'][^\\n]*`;
 
 /** Built on `redactString` in munna7862/automation-frameworks, packages/playwright-utils/src/security/redact.ts. */
 const SECRETS: [RegExp, string][] = [
@@ -34,17 +39,22 @@ const SECRETS: [RegExp, string][] = [
   [/(?:\.\.\.)?"[^"\n]*"(?:\.\.\.)? is not valid JSON/g, '(content hidden) is not valid JSON'],
   // Whole header lines.
   [/^([ \t]*(?:- )?(?:proxy-)?(?:authorization|cookie|set-cookie|x-api-key|x-csrf-token)[ \t]*:[ \t]*).+$/gim, `$1${HIDDEN}`],
-  // Login and query string of a URL, and the query string of a path without a host.
-  [/\b((?:https?|wss?|ftp):\/\/)[^\s/@'"`<>]+@/gi, '$1'],
+  // Query string of a URL, and the query string of a path without a host.
   // The query is optional here, so that a long URL is read once and not again from every point inside it.
   [/\b((?:https?|wss?|ftp):\/\/[^\s'"`<>?]+)(?:\?[^\s'"`<>]*)?/gi, '$1'],
   [/(?<![\w.~%@:+/-])(\/[\w.~%@:+/-]*)\?[\w.~%+[\]-]+=[^\s'"`<>)]*/g, '$1'],
   [/\b(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi, `$1${HIDDEN}`],
   [/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]*)*/g, HIDDEN],
-  [new RegExp(`(["'])(${SECRET_NAME})\\1(\\s*:\\s*)("(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'|[^\\s,}\\]]+)`, 'gi'), `$1$2$1$3"${HIDDEN}"`],
+  [/\b(authorization\s*[:=]\s*)(?:[a-z]+\s+)?[^\s'"`,;]+/gi, `$1${HIDDEN}`],
+  [new RegExp(`(?<!\\\\)(\\\\+["'])(${SECRET_NAME})\\1(\\s*:\\s*)(?:${quoted(4)}|[^\\s,}\\]]+)`, 'gi'), `$1$2$1$3$1${HIDDEN}$1`],
+  [new RegExp(`(["'])(${SECRET_NAME})\\1(\\s*:\\s*)(?:${quoted(4)}|[^\\s,}\\]]+)`, 'gi'), `$1$2$1$3"${HIDDEN}"`],
+  // An object as Node prints it: { password: 'x' }
+  [new RegExp(`(?<![\\w-])(${SECRET_NAME}\\s*:\\s*)(?:${quoted(2)})`, 'gi'), `$1"${HIDDEN}"`],
   [new RegExp(`(?<![\\w-])(${SECRET_NAME}\\s?=\\s?)("[^"\\n]*"|'[^'\\n]*'|\\[hidden\\]|[^\\s&;,"'<>)\\]]+)`, 'gi'), `$1${HIDDEN}`],
   [/(?<![\p{L}\p{N}._+-])[\p{L}\p{N}._+-]+(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, '[email]'],
 ];
+
+const LOGIN = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@'"`<>]+@/gi;
 
 /** Matches a folder in text with either kind of slash, but not a longer name or the tail of another path. */
 function folderPattern(folder: string | null): RegExp | null {
@@ -52,7 +62,8 @@ function folderPattern(folder: string | null): RegExp | null {
   if (parts.length === 0) return null;
   const windows = /^[A-Za-z]:$/.test(parts[0]!);
   const body = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+');
-  return new RegExp(`(?<![\\w.~-])${windows ? '' : '[\\\\/]'}${body}(?![\\w.-])`, windows ? 'gi' : 'g');
+  // Not after `scheme:/`, where it is the host or login of a URL.
+  return new RegExp(`(?<![\\w.~-]|\\w:\\/)${windows ? '' : '[\\\\/]'}${body}(?![\\w.-])`, windows ? 'gi' : 'g');
 }
 
 const REST_OF_PATH = `([^\\s'"\`<>|?*:]*)`;
@@ -60,7 +71,8 @@ const forward = (path: string) => path.replace(/\\+/g, '/');
 
 /** Removes secrets, e-mail addresses, query strings and local folders. Safe to run twice. */
 export function mask(text: string, options: MaskOptions): string {
-  let result = text;
+  // The login of a URL goes first: a name such as root also looks like a folder.
+  let result = text.replace(LOGIN, '$1');
   const root = folderPattern(options.root);
   // With the slash after it, so that a path below the root becomes relative.
   if (root) result = result.replace(new RegExp(`${root.source}[\\\\/]*${REST_OF_PATH}`, root.flags), (_, rest: string) => forward(rest));

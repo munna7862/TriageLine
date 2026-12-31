@@ -133,3 +133,7 @@ test('the report address is filled in, or left out when a value is missing', () 
   assert.equal(analyse(file([], { ci }), settings).reportUrl, 'https://x.test/default/5/7-2/');
   assert.equal(analyse(file([]), settings).reportUrl, null);
 });
+
+test('grouping: titles that differ only in a hidden part stay apart', () => {
+  for (const title of ['login [email]', 'login [hidden]']) assert.equal(groups([TEXT.value(), {}, { title }], [TEXT.value(), {}, { title }]), 2);
+});

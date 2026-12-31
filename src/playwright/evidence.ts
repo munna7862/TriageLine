@@ -94,11 +94,13 @@ export function readEvidence(attachments: TestResult['attachments'], options: Ma
     if (evidence.schemaVersion !== 1 || !Array.isArray(evidence.calls)) return null;
     // Again, now with the user's own patterns.
     const hide = <T extends string | null>(text: T): T => (text === null ? text : (mask(text, options) as T));
+    // Paths of the app are not folders on this machine, also when they start with the same name.
+    const own = { ...options, root: null, home: null };
     const { page } = evidence;
     return {
       ...evidence,
-      calls: evidence.calls.map((call) => ({ ...call, path: hide(call.path) })),
-      page: page && { path: hide(page.path), heading: hide(page.heading), near: page.near && { ...page.near, name: hide(page.near.name) } },
+      calls: evidence.calls.map((call) => ({ ...call, origin: mask(call.origin, own), path: mask(call.path, own) })),
+      page: page && { path: page.path === null ? null : mask(page.path, own), heading: hide(page.heading), near: page.near && { ...page.near, name: hide(page.near.name) } },
     };
   } catch {
     return null;

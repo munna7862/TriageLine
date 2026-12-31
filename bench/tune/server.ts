@@ -18,6 +18,7 @@ const FAULTS: Record<string, Record<string, (res: ServerResponse) => unknown>> =
     'GET /orders': (res) => html(res, 200, pageHtml('/orders').replace('<h1>Orders</h1>', '<h1>History</h1>')),
   },
   'nothing-in-stock': { 'GET /api/products': (res) => json(res, 200, { products: PRODUCTS.map((product) => ({ ...product, stock: 0 })) }) },
+  'no-voucher': { 'GET /api/voucher': (res) => json(res, 404, { error: 'Unknown voucher', help: 'After ECONNREFUSED or status code 503, try again later' }) },
   overlay: { 'GET /checkout': (res) => html(res, 200, pageHtml('/checkout').replace('</body>', '<div style="position:fixed;inset:0;background:#fff8"></div></body>')) },
   'pay-today': { 'GET /checkout': (res) => html(res, 200, pageHtml('/checkout').replace('Pay now', 'Pay today')) },
   'slow-orders': { 'GET /api/orders': () => { /* Never answers. */ } },

@@ -34,6 +34,18 @@ test('S23 the order can be paid', async ({ page, shop }) => {
   await page.getByRole('button', { name: 'Pay now' }).click();
 });
 
+test('S27 a voucher order can be paid', async ({ page, shop }) => {
+  await shop.fault('pay-today');
+  await page.goto('/checkout');
+  await page.getByLabel('Name').fill('Ann Example');
+  await page.getByRole('button', { name: 'Pay now' }).click();
+});
+
+test('S29 the menu has a pay button', async ({ page }) => {
+  await page.goto('/checkout');
+  await page.getByRole('navigation').getByRole('button', { name: 'Pay now' }).click();
+});
+
 test.describe.serial('returns', () => {
   test('S19a a return is registered', async () => {
     expect(['mug', 'lamp'].length).toBe(3);

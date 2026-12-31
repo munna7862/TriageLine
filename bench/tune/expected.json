@@ -28,5 +28,8 @@
   "S23 the order can be paid": {"truth": "product", "status": "failed", "rule": "element-not-ready", "cause": "unknown", "group": "S23"},
   "S24 the cart is JSON": {"truth": "product", "status": "failed", "rule": "script-error", "cause": "unknown", "group": "S24"},
   "S25 the first line is a mug": {"truth": "product", "status": "failed", "rule": "script-error", "cause": "unknown", "group": "S25"},
-  "S26 the stock service answers": {"truth": "environment", "status": "failed", "rule": "script-error", "cause": "unknown", "group": "S26"}
+  "S26 the stock service answers": {"truth": "environment", "status": "failed", "rule": "script-error", "cause": "unknown", "group": "S26"},
+  "S27 a voucher order can be paid": {"truth": "test-code", "status": "failed", "rule": "element-missing", "cause": "unknown", "group": "S27", "clue": "The page has a button named \"Pay today\". Was \"Pay now\" renamed?"},
+  "S28 a returning customer can pay": {"truth": "test-code", "status": "failed", "rule": "element-missing", "cause": "unknown", "group": "S28", "clue": "The test was on \"Sign in\" (/login)."},
+  "S29 the menu has a pay button": {"truth": "test-code", "status": "failed", "rule": "element-missing", "cause": "unknown", "group": "S29", "clue": "A button named \"Pay now\" was on the page when the test ended. It may have appeared too late, or the locator looks in the wrong place."}
 }

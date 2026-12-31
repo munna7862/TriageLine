@@ -1,6 +1,9 @@
 import type { AnalysedRun, FailureGroup, TestRecord, TestStatus, Verdict } from '../types.ts';
+import { clueText } from '../core/clue.ts';
+import { rerunCommand } from '../core/rerun.ts';
+import { retryLosses } from '../core/retry.ts';
 import { plural } from '../core/verdict.ts';
-import { callLines, causeText, durationText, failurePlace, placeText, serverOf, sourceUrl, STATUS_TEXT, timeText, VERDICT_TEXT } from './format.ts';
+import { callLines, causeText, durationText, failurePlace, placeText, retryText, serverOf, sourceUrl, STATUS_TEXT, timeText, VERDICT_TEXT } from './format.ts';
 import { type Html, html, link } from './html.ts';
 import { pageDocument } from './layout.ts';
 import { groupMarkdown } from './markdown.ts';
@@ -15,6 +18,7 @@ export function runPage(run: AnalysedRun): string {
 ${metaLine(run)}
 ${verdictBox(run)}
 ${countList(run.counts)}
+${retryLine(run.tests)}
 ${globalErrors(run.globalErrors)}
 ${failures(run, byId)}
 ${flakyTests(run)}
@@ -45,6 +49,11 @@ function countList(counts: AnalysedRun['counts']): Html {
   const order: TestStatus[] = ['failed', 'flaky', 'blocked', 'not-run', 'interrupted', 'skipped', 'passed'];
   return html`<ul class="counts" aria-label="Number of tests">${order.map((status) => html`<li><b>${counts[status]}</b> ${STATUS_TEXT[status]}</li>`)}
 <li><b>${counts.total}</b> in total</li></ul>`;
+}
+
+function retryLine(tests: TestRecord[]): Html | null {
+  const text = retryText(retryLosses(tests));
+  return text === null ? null : html`<p class="note">${text}</p>`;
 }
 
 function globalErrors(errors: string[]): Html | null {
@@ -78,14 +87,19 @@ function ignoreHint(groups: FailureGroup[]): Html | null {
 function groupCard(run: AnalysedRun, group: FailureGroup, tests: TestRecord[]): Html {
   const { diagnosis } = group;
   const first = tests[0]!;
+  const clue = clueText(tests);
+  const rerun = rerunCommand(run.run, tests);
   const notRecorded = first.failure?.calls === null && !diagnosis.reason.includes('not recorded');
   return html`<article class="card" data-filter id="g-${group.id}">
 <div class="head"><h3>${group.title}</h3><span class="badge ${diagnosis.cause}">${causeText(diagnosis)}</span><span class="size">${plural(tests.length, 'test')}</span></div>
 <p class="note">In: ${first.title}${tests.length > 1 && `, and ${tests.length - 1} more`}</p>
 <p class="why">${diagnosis.reason}</p>
 ${notRecorded && html`<p class="note">API calls were not recorded for ${tests.length === 1 ? 'this test' : 'these tests'}.</p>`}
+${clue && html`<p class="clue">${clue}</p>`}
 <p class="next"><strong>Next:</strong> ${diagnosis.nextStep}</p>
-<div class="actions"><button type="button" hidden data-copy="${groupMarkdown(run, group)}">Copy as Markdown</button></div>
+${rerun && html`<p class="again">${rerun.workingDir === null ? 'Run again:' : html`Run in <code>${rerun.workingDir}</code>:`}</p><pre>${rerun.command}</pre>`}
+<div class="actions"><button type="button" hidden data-copy="${groupMarkdown(run, group)}">Copy as Markdown</button>
+${rerun && html`<button type="button" hidden data-copy="${rerun.command}">Copy command</button>`}</div>
 <details><summary>Show ${tests.length === 1 ? 'the test' : `the ${tests.length} tests`} and the evidence</summary>
 <ul class="tests">${tests.map((test) => failedTest(run, test))}</ul></details>
 </article>`;

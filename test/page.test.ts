@@ -88,6 +88,22 @@ test('every group shows cause, reason, next step and evidence', () =>
     for (const part of ['sometimes', 'after a failure', 'never started', 'cut off', 'Errors outside the tests', 'did not run', 'Incomplete']) assert.ok(whole.includes(part), part);
   }));
 
+test('a card shows the page clue and the command, and the page shows the retry time', async () => {
+  const page = { path: '/checkout', heading: 'Checkout', near: { kind: 'similar', role: 'button', name: 'Pay today' } } as const;
+  const run = analyse(file([record({ file: 'e2e/a.spec.ts', project: 'chromium', retryMs: 80_000, attempts: 2, failure: attempt(TEXT.missing(), { page }) })], [], { workingDir: 'e2e' }));
+  const command = 'npx playwright test --project="chromium" a.spec.ts:1';
+  const clue = 'The page has a button named "Pay today". Was "Pay now" renamed?';
+  await open(run, { permissions: ['clipboard-read', 'clipboard-write'] }, async (tab) => {
+    const text = await tab.locator('main').innerText();
+    for (const part of [clue, 'Run in e2e:', command, 'Retries used 1 min 20 s of test time: 1 min 20 s on failed tests.']) assert.ok(text.includes(part), part);
+    await tab.getByRole('button', { name: 'Copy command' }).click();
+    await tab.getByRole('button', { name: 'Copied' }).waitFor();
+    assert.equal(await tab.evaluate('navigator.clipboard.readText()'), command);
+  });
+  const markdown = groupMarkdown(run, run.groups[0]!);
+  for (const part of [clue, 'Run in `e2e`:', `\`\`\`bash\n${command}\n\`\`\``]) assert.ok(markdown.includes(part), `${part} in ${markdown}`);
+});
+
 test('no sideways scroll at 360 px, and text has enough contrast in both themes', async () => {
   for (const colorScheme of ['light', 'dark'] as const) {
     await open(FULL, { viewport: { width: 360, height: 800 }, colorScheme }, async (page) => {
@@ -118,7 +134,7 @@ test('all groups can be opened by keyboard', () =>
     assert.ok(wanted >= 4);
     for (let i = 0; i < 60; i++) {
       await page.keyboard.press('Tab');
-      if (await page.evaluate("document.activeElement.matches('article summary')")) await page.keyboard.press('Enter');
+      if (await page.evaluate("document.activeElement.matches('article details:not([open]) > summary')")) await page.keyboard.press('Enter');
     }
     assert.equal(await page.locator('article details[open]').count(), wanted);
   }));

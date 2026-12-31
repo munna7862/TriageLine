@@ -1,11 +1,14 @@
 /** Collects failed API calls of one browser context, and reads them back in the reporter. */
 import type { BrowserContext, Request, Response } from '@playwright/test';
 import type { TestResult } from '@playwright/test/reporter';
+import { pageClue, wantedElement } from '../core/clue.ts';
+import { parseError, primaryIndex, type RawError } from '../core/parse.ts';
 import { mask, type MaskOptions, NO_MASK_OPTIONS, normalisePath } from '../core/text.ts';
-import type { Evidence, FailedCall } from '../types.ts';
+import type { Evidence, FailedCall, PageClue } from '../types.ts';
 
 export const EVIDENCE_NAME = 'triageline-evidence';
 const MAX_CALLS = 50;
+const MAX_PAGES = 5;
 
 /**
  * Records `fetch` and XHR calls with status 400 or higher or no response, and pages with status
@@ -64,6 +67,24 @@ function isApiCall(request: Request): boolean {
   return ['fetch', 'xhr'].includes(request.resourceType());
 }
 
+/**
+ * What the open pages looked like at the end of a failed attempt. The snapshots are only read here:
+ * they can hold typed text and are never attached, logged or stored. Null when that did not work.
+ */
+export async function lookAtPages(context: BrowserContext, errors: RawError[]): Promise<PageClue | null> {
+  try {
+    const pages = context.pages().filter((page) => !page.isClosed()).slice(0, MAX_PAGES);
+    const seen = await Promise.all(pages.map(async (page) => ({
+      url: page.url(),
+      snapshot: await page.locator('body').ariaSnapshot({ timeout: 1000 }).catch(() => ''),
+    })));
+    const error = errors[primaryIndex(errors)];
+    return pageClue(seen, wantedElement(error ? parseError(error, null, NO_MASK_OPTIONS).locator : null));
+  } catch {
+    return null;
+  }
+}
+
 /** The evidence of one attempt, or null when the fixture was not used. */
 export function readEvidence(attachments: TestResult['attachments'], options: MaskOptions): Evidence | null {
   const body = attachments.findLast((attachment) => attachment.name === EVIDENCE_NAME)?.body;
@@ -72,7 +93,13 @@ export function readEvidence(attachments: TestResult['attachments'], options: Ma
     const evidence = JSON.parse(body.toString('utf8')) as Evidence;
     if (evidence.schemaVersion !== 1 || !Array.isArray(evidence.calls)) return null;
     // Again, now with the user's own patterns.
-    return { ...evidence, calls: evidence.calls.map((call) => ({ ...call, path: mask(call.path, options) })) };
+    const hide = <T extends string | null>(text: T): T => (text === null ? text : (mask(text, options) as T));
+    const { page } = evidence;
+    return {
+      ...evidence,
+      calls: evidence.calls.map((call) => ({ ...call, path: hide(call.path) })),
+      page: page && { path: hide(page.path), heading: hide(page.heading), near: page.near && { ...page.near, name: hide(page.near.name) } },
+    };
   } catch {
     return null;
   }

@@ -41,3 +41,9 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 **D17. A config problem that could reveal something hides all values.** Plan section 7.6 says that the reporter uses the defaults after an error. For a bad `redact`, `storeValues` or `pageClues`, an unknown key or an unreadable file, the default would store what the user wanted to hide. The reporter then acts as if `storeValues` and `pageClues` were false, and says so. All good keys still apply.
 
 **D18. `triageline report` also applies `redact`, `storeValues` and `pageClues`** to a run file that exists already, so the page follows the current config.
+
+**D19. Typed text is also read from the line below a field (T1.8).** Plan section 7.11 collects the text after the colon. A field with a placeholder puts its text in a nested `- text:` line instead, in both supported versions, so that form is collected too.
+
+**D20. Names that can never be similar still count in a tie.** If the page has "Order 13" and "Orders 12", and the test wants "Order 12", there is no clue. When a name contains hidden text such as `[email]`, there is none either, because two hidden texts look the same.
+
+**D21. `bench:tune` also runs three re-run commands** (two files, a serial block, a page object) and checks that exactly their tests ran. On Windows with a Playwright version that matches files by URL (seen in 1.56.0), a path with a space does not match its re-run command. Newer versions are fine.

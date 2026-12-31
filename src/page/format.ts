@@ -35,6 +35,13 @@ export function durationText(ms: number): string {
   return small === 0 ? `${big} ${bigUnit}` : `${big} ${bigUnit} ${small} ${smallUnit}`;
 }
 
+/** "Retries used 3 min 20 s of test time: 2 min on flaky tests, 1 min 20 s on failed tests." */
+export function retryText(lost: { total: number; flaky: number; failed: number } | null): string | null {
+  if (!lost) return null;
+  const parts = [lost.flaky > 0 && `${durationText(lost.flaky)} on flaky tests`, lost.failed > 0 && `${durationText(lost.failed)} on failed tests`];
+  return `Retries used ${durationText(lost.total)} of test time: ${parts.filter(Boolean).join(', ')}.`;
+}
+
 /** 2027-01-01 05:30 UTC */
 export function timeText(iso: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;

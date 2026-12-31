@@ -40,7 +40,8 @@ pre{background:var(--code);border-radius:6px;padding:.625rem .75rem;white-space:
 .badge{border-radius:999px;padding:.125rem .625rem;font-size:.875rem;font-weight:600;color:var(--tone);background:var(--tone-bg)}
 .size{color:var(--soft);font-size:.875rem;white-space:nowrap}
 .why{margin-top:.5rem}
-.next{margin-top:.25rem}
+.next,.clue{margin-top:.25rem}
+.again{margin:.625rem 0 .25rem;font-size:.875rem;color:var(--soft)}
 .note{color:var(--soft);font-size:.875rem;margin-top:.25rem}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
 button{font:inherit;font-size:.875rem;padding:.3125rem .75rem;color:var(--ink);background:var(--card);border:1px solid var(--soft);border-radius:6px;cursor:pointer}

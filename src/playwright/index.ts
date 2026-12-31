@@ -7,7 +7,7 @@
  */
 import { test as base } from '@playwright/test';
 import type { Evidence } from '../types.ts';
-import { CallRecorder, EVIDENCE_NAME } from './evidence.ts';
+import { CallRecorder, EVIDENCE_NAME, lookAtPages } from './evidence.ts';
 
 export { expect } from '@playwright/test';
 
@@ -18,7 +18,8 @@ export const test = base.extend({
     await use(context);
     recorder.stop();
     if (testInfo.status === testInfo.expectedStatus) return;
-    const evidence: Evidence = { schemaVersion: 1, calls: recorder.calls, dropped: recorder.dropped, page: null };
+    const page = await lookAtPages(context, testInfo.errors);
+    const evidence: Evidence = { schemaVersion: 1, calls: recorder.calls, dropped: recorder.dropped, page };
     await testInfo.attach(EVIDENCE_NAME, { body: JSON.stringify(evidence), contentType: 'application/json' }).catch(() => {});
   },
 });

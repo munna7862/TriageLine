@@ -1,4 +1,5 @@
 /** Compares an analysed run with what is really wrong, for all three sets (docs/PLAN.md section 9). */
+import { clueText } from '../src/core/clue.ts';
 import type { AnalysedRun, Cause, TestRecord, TestStatus } from '../src/types.ts';
 
 export interface Expected {
@@ -13,6 +14,8 @@ export interface Expected {
   evidence?: string[];
   locator?: string;
   locationFile?: string;
+  /** The sentence about the page. */
+  clue?: string;
 }
 
 /** Every difference in plain words. Empty when the run is exactly as expected. */
@@ -40,6 +43,7 @@ export function compare(run: AnalysedRun, expected: Record<string, Expected>): s
     if (want.evidence) check(title, 'evidence', test.failure?.calls?.map((call) => call.failure ?? String(call.status)) ?? null, want.evidence);
     if (want.locator) check(title, 'locator', test.failure?.error?.locator ?? null, want.locator);
     if (want.locationFile) check(title, 'location', test.failure?.error?.location?.file ?? null, want.locationFile);
+    if (want.clue) check(title, 'clue', clueText([test]), want.clue);
 
     const id = groupOf.get(test.id) ?? null;
     if (id === null || want.group === null) {

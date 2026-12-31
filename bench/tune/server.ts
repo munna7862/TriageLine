@@ -19,6 +19,7 @@ const FAULTS: Record<string, Record<string, (res: ServerResponse) => unknown>> =
   },
   'nothing-in-stock': { 'GET /api/products': (res) => json(res, 200, { products: PRODUCTS.map((product) => ({ ...product, stock: 0 })) }) },
   overlay: { 'GET /checkout': (res) => html(res, 200, pageHtml('/checkout').replace('</body>', '<div style="position:fixed;inset:0;background:#fff8"></div></body>')) },
+  'pay-today': { 'GET /checkout': (res) => html(res, 200, pageHtml('/checkout').replace('Pay now', 'Pay today')) },
   'slow-orders': { 'GET /api/orders': () => { /* Never answers. */ } },
 };
 

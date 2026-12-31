@@ -9,7 +9,7 @@ import type { RunFile, TestRecord } from '../../src/types.ts';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const TMP = join(ROOT, 'test', '.tmp');
-const CLI = join(dirname(createRequire(import.meta.url).resolve('@playwright/test/package.json')), 'cli.js');
+export const PLAYWRIGHT_CLI = join(dirname(createRequire(import.meta.url).resolve('@playwright/test/package.json')), 'cli.js');
 export const REPORTER = join(ROOT, 'src', 'playwright', 'reporter.ts');
 export const FIXTURE = join(ROOT, 'src', 'playwright', 'index.ts');
 
@@ -48,7 +48,7 @@ export class Project {
 
   /** Runs `playwright <args>`. Variables of a surrounding CI job are removed. */
   playwright(args: string[] = ['test'], options: { env?: Record<string, string>; cwd?: string } = {}): Promise<Output> {
-    return runNode([CLI, ...args], { cwd: options.cwd ?? this.dir, env: options.env });
+    return runNode([PLAYWRIGHT_CLI, ...args], { cwd: options.cwd ?? this.dir, env: options.env });
   }
 
   run(name = 'triageline-results/run.json'): RunFile {

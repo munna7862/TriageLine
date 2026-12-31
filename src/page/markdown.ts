@@ -1,4 +1,6 @@
 import type { AnalysedRun, FailureGroup, TestRecord } from '../types.ts';
+import { clueText } from '../core/clue.ts';
+import { rerunCommand } from '../core/rerun.ts';
 import { plural } from '../core/verdict.ts';
 import { callLines, causeText, failurePlace, placeText, VERDICT_TEXT } from './format.ts';
 
@@ -35,11 +37,14 @@ export function groupMarkdown(run: AnalysedRun, group: FailureGroup): string {
   const tests = group.testIds.map((id) => run.tests.find((test) => test.id === id)!);
   const first = tests[0]!;
   const { diagnosis } = group;
+  const clue = clueText(tests);
+  const rerun = rerunCommand(run.run, tests);
   const lines = [
     `### ${escapeMarkdown(group.title)}`,
     '',
     `**Cause:** ${causeText(diagnosis)}`,
     `**Why:** ${escapeMarkdown(diagnosis.reason)}`,
+    ...(clue ? [`**Page:** ${escapeMarkdown(clue)}`] : []),
     `**Next step:** ${escapeMarkdown(diagnosis.nextStep)}`,
     '',
     `**${plural(tests.length, 'failed test')}:**`,
@@ -49,6 +54,7 @@ export function groupMarkdown(run: AnalysedRun, group: FailureGroup): string {
   if (tests.length > MAX_TESTS) lines.push(`- and ${tests.length - MAX_TESTS} more`);
   if (first.failure?.error) lines.push('', codeBlock(first.failure.error.text));
   if (first.failure && first.failure.calls?.length) lines.push('', codeBlock(callLines(first.failure).join('\n')));
+  if (rerun) lines.push('', rerun.workingDir === null ? 'Run again:' : `Run in ${codeSpan(rerun.workingDir)}:`, '', codeBlock(rerun.command, 'bash'));
   if (run.run.ci) lines.push('', `[CI run](${run.run.ci.url})`);
   return `${lines.join('\n')}\n`;
 }

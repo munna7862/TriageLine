@@ -78,3 +78,8 @@ test('S22 a mug can be added', async ({ page, shop }) => {
   await page.goto('/');
   await page.getByRole('listitem').filter({ hasText: 'Coffee mug' }).getByRole('button', { name: 'Add to cart' }).click();
 });
+
+test('S28 a returning customer can pay', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Pay now' }).click();
+});

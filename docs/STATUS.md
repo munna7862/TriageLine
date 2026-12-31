@@ -4,8 +4,8 @@ What was done, and the command that proved it. Newest sprint last.
 
 | Sprint | State |
 |---|---|
-| 0 Setup | built and reviewed; Gate 0 waits for the owner (make the three CI jobs required, merge) |
-| 1 Core | not started |
+| 0 Setup | done and merged (`aeb9477`). Open for the owner: make the three `verify` checks required on `main` |
+| 1 Core | built; Gate 1 is open |
 | 2 Nightly view | not started |
 | 3 Proof and release | not started |
 
@@ -62,3 +62,34 @@ $ npm run verify
 # fail 0
 exit 0
 ```
+
+The review checked the fixes in `38a6d53`: **PASS**. The owner had the pull request merged on request.
+
+## Sprint 1
+
+Each task has its own commit. All commands ran on Linux, Node 22.24.0, Playwright 1.66.1, and the CI table below adds the other systems.
+
+| Task | Proof |
+|---|---|
+| T1.1 Reporter | `test/reporter.test.ts` runs small projects with the real runner: every row of both tables in plan section 3, `--list`, a crash, an empty shard, a reporter that fails. `test/status.test.ts` |
+| T1.2 Reading errors | `test/parse.test.ts`, `test/text.test.ts`: 51 real errors from each of 1.56.0 and 1.66.1 |
+| T1.3 Evidence | `test/evidence.test.ts`: real browser, all listed cases |
+| T1.4 Causes | `test/cause.test.ts`: every rule, 19 order pairs, 500 random texts stay unknown |
+| T1.5 Groups, verdict, seeds | `test/analyse.test.ts`, `test/score.test.ts`, `npm run demo`, `npm run bench:tune` |
+| T1.6 Run page | `test/page.test.ts`: opened from disk in a browser. Screenshots in light, dark and at 360 px were looked at |
+| T1.7 Config and CLI | `test/config.test.ts`, `test/rules.test.ts`, `test/cli.test.ts` |
+| T1.8 Clues, re-run, retries | `test/clue.test.ts`, `test/rerun.test.ts`, `test/evidence.test.ts`, seeds S27 to S29 |
+
+```text
+$ npm run verify
+# tests 241
+# pass 241
+# fail 0
+  9 passed (1.5s)
+tune: 33 tests, 29 groups, 26 s
+Precision: 100.0% (10 of 10 named causes are right)
+Coverage:  31.3% (10 of 32 failures got a name)
+Everything is as listed in expected.json. The commands of 3 groups ran exactly their tests.
+```
+
+The rules were written while looking at these seeds, so 100% says that they work as designed. It is not a measure of accuracy. That comes in Sprint 3 with the two sets nobody has seen.

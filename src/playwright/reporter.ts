@@ -3,7 +3,7 @@
  *
  *   reporter: [['list'], ['triageline/reporter']]
  */
-import { appendFileSync, existsSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, relative, resolve } from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult, TestStep } from '@playwright/test/reporter';
@@ -176,7 +176,7 @@ function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: st
     title: maskLine(test.titlePath().slice(3).join(' › '), options),
     project: test.parent.project()?.name ?? '',
     file: repoRelative(root, spec),
-    line: test.location.file === spec ? test.location.line : null,
+    line: test.location.file === spec && startsCall(test.location) ? test.location.line : null,
     status,
     durationMs: attempts.reduce((sum, attempt) => sum + attempt.durationMs, 0),
     attempts: attempts.length,
@@ -184,6 +184,19 @@ function testRecord(test: TestCase, runnerStatus: FullResult['status'], root: st
     failure: status === 'failed' || status === 'flaky' ? failedAttempt(test.results, root, options, settings) : null,
     diagnosis: null,
   };
+}
+
+/**
+ * Playwright 1.56.0 sometimes reports the line of the compiled file for an ES module (decision D22).
+ * A line that cannot start a call is wrong, and without a line the re-run command takes the whole file.
+ */
+export function startsCall({ file, line, column }: { file: string; line: number; column: number }): boolean {
+  try {
+    // The name of the call, or in CommonJS files the bracket after it.
+    return /[\w$(]/.test(readFileSync(file, 'utf8').split('\n')[line - 1]?.[column - 1] ?? '');
+  } catch {
+    return true;
+  }
 }
 
 /** The attempt that decides the test: the last one with errors, or a `test.fail()` that passed. */

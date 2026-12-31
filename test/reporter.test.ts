@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
-import { configText, find, Project, statuses } from './helpers/project.ts';
+import { startsCall } from '../src/playwright/reporter.ts';
+import { configText, ES_MODULES, find, Project, statuses } from './helpers/project.ts';
 
 const HEAD = "import { test, expect } from '@playwright/test';\n";
 const PASSING = { 'tests/a.spec.ts': `${HEAD}test('ok', () => {});\n` };
@@ -78,6 +79,14 @@ test.describe('hook', () => { test.beforeAll(() => { throw new Error('no databas
       assert.ok(!JSON.stringify(run).includes(JSON.stringify(project.dir).slice(1, -1)), 'no absolute path is stored');
     }));
 
+  test('a line that cannot start a test is not stored', () => {
+    const project = new Project('lines', { 'a.spec.ts': "// comment\ntest('a', () => {\n  run();\n});\n" });
+    const at = (line: number, column: number) => startsCall({ file: project.path('a.spec.ts'), line, column });
+    assert.deepEqual([at(2, 1), at(2, 5), at(3, 1), at(4, 1), at(5, 1), at(99, 1), at(3, 3)], [true, true, false, false, false, false, true]);
+    assert.equal(startsCall({ file: project.path('gone.ts'), line: 1, column: 1 }), true, 'a file that cannot be read says nothing');
+    project.remove();
+  });
+
   test('a failed setup project: its dependents did not run', () =>
     withProject('setup', {
       'playwright.config.ts': configText("projects: [{ name: 'setup', testMatch: /setup/ }, { name: 'app', testMatch: /app/, dependencies: ['setup'] }],"),
@@ -126,7 +135,7 @@ test.describe('hook', () => { test.beforeAll(() => { throw new Error('no databas
     }));
 
   test('runs that did not start: import error, web server, no matching tests', () =>
-    withProject('broken', { 'playwright.config.ts': configText(), ...PASSING }, async (project) => {
+    withProject('broken', { ...ES_MODULES, 'playwright.config.ts': configText(), ...PASSING }, async (project) => {
       await project.playwright(['test', 'nothing-matches']);
       let run = project.run();
       assert.deepEqual([run.run.runnerStatus, run.tests.length], ['failed', 0]);

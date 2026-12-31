@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import type { RunFile } from '../src/types.ts';
-import { configText, find, FIXTURE, Project } from './helpers/project.ts';
+import { configText, ES_MODULES, find, FIXTURE, Project } from './helpers/project.ts';
 
 const SPEC = `import { test, expect } from ${JSON.stringify(FIXTURE)};
 import { mergeTests, test as plain } from '@playwright/test';
@@ -64,7 +64,7 @@ let run: RunFile;
 let spy: Record<string, { attached: boolean; browser?: boolean }>;
 
 before(async () => {
-  project = new Project('evidence', {
+  project = new Project('evidence', { ...ES_MODULES,
     'playwright.config.ts': configText('fullyParallel: true,').replace('workers: 1', 'workers: 3').replace('reporter: [', "reporter: [['./spy.js'], "),
     'spy.js': SPY,
     'tests/a.spec.ts': SPEC,
@@ -134,7 +134,7 @@ test('typed text is stored nowhere: not in the results and not in the attachment
 
 test('pageClues: false and storeValues: false leave no clue', async () => {
   await Promise.all(['pageClues', 'storeValues'].map(async (option) => {
-    const own = new Project('no-clue', {
+    const own = new Project('no-clue', { ...ES_MODULES,
       'playwright.config.ts': configText('', `{ ${option}: false }`),
       'tests/a.spec.ts': `import { test } from ${JSON.stringify(FIXTURE)};
 test('a renamed button', async ({ page }) => { await page.setContent('<h1>Till</h1><button>Pay today</button>'); await page.getByRole('button', { name: 'Pay now' }).click({ timeout: 300 }); });\n`,

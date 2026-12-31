@@ -1,6 +1,7 @@
-import { test as base } from '../../../src/playwright/index.ts';
+// The built package, as in a real project. A CommonJS test cannot load the TypeScript source.
+import { test as base } from '../../../dist/playwright/index.js';
 
-export { expect } from '../../../src/playwright/index.ts';
+export { expect } from '../../../dist/playwright/index.js';
 
 interface Shop {
   /** Switches a fault of bench/tune/server.ts on, for this test only. */

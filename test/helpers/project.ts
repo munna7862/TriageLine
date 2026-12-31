@@ -27,7 +27,11 @@ export class Project {
     this.dir = mkdtempSync(join(TMP, `${name}-`));
     // A .git folder makes this the repository root, so paths are relative to it.
     mkdirSync(join(this.dir, '.git'));
-    this.write({ 'package.json': '{ "type": "module", "private": true }', ...files });
+    this.write({
+      // CommonJS, because Playwright 1.56.0 can report wrong lines for ES modules (decision D22).
+      'package.json': '{ "private": true }',
+      ...files,
+    });
   }
 
   write(files: Record<string, string>): void {
@@ -80,6 +84,9 @@ export function runNode(args: string[], options: { cwd: string; env?: Record<str
     child.on('close', (code) => resolve({ code, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) }));
   });
 }
+
+/** For projects that import a file from src, or whose test is about ES modules. */
+export const ES_MODULES = { 'package.json': '{ "type": "module", "private": true }' };
 
 /** Status by title. */
 export function statuses(run: RunFile): Record<string, string> {

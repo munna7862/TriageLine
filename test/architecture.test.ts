@@ -8,11 +8,12 @@ import ts from 'typescript';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** Globals that read files, the clock, the network or randomness. */
-const IMPURE_GLOBALS = new Set(['process', 'fetch', 'performance', 'crypto', 'globalThis', 'global', 'require']);
+const IMPURE_GLOBALS = new Set(['process', 'fetch', 'performance', 'crypto', 'globalThis', 'global', 'require', 'WebSocket', 'XMLHttpRequest', 'EventSource']);
 /** Built-ins the pure folders may use. null allows every export. */
 const PURE_BUILTINS: Record<string, string[] | null> = {
   'node:crypto': ['createHash'],
-  'node:path': null,
+  // Not `resolve` or `relative`: they read the current folder. `posix` alone works the same on every system.
+  'node:path': ['posix'],
   'node:util': null,
 };
 
@@ -55,6 +56,9 @@ function problems(name: string, text: string): string[] {
       const isPropertyName =
         (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
         ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent)) && parent.name === node);
+      if (ts.isPropertyAccessExpression(parent) && parent.name === node && parent.expression.getText() === 'posix' && ['resolve', 'relative'].includes(node.text)) {
+        found.push(`uses posix.${node.text}`);
+      }
       if (!isPropertyName) {
         if (IMPURE_GLOBALS.has(node.text)) found.push(`uses ${node.text}`);
         // A Date may be built from a value that was passed in, or named as a type.
@@ -96,7 +100,7 @@ test('the rule check finds impure code and forbidden imports', () => {
   const bad = [
     'new Date', 'new Date()', 'Date()', 'Date.now()', 'const D = Date', 'Math.random()', 'const { random } = Math',
     'crypto.getRandomValues(a)', "process['env']", 'const { env } = process', "fetch('x')", 'performance.now()',
-    'globalThis.Date', "require('fs')",
+    'globalThis.Date', "new WebSocket('ws://x')", "import { resolve } from 'node:path'", "import { posix } from 'node:path'; posix.resolve('x')", "require('fs')",
     "import { randomInt } from 'node:crypto'", "import crypto from 'node:crypto'", "import * as c from 'node:crypto'",
     "import { readFileSync } from 'node:fs'", 'import(`node:fs`)', 'import(name)', "import '../config.ts'",
     "export * from '../playwright/index.ts'", "import x from 'left-pad'", "import { test } from '@playwright/test'",

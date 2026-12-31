@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stripAnsi } from '../src/core/text.ts';
+import { parseError } from '../src/core/parse.ts';
+import { mask, maskLine, normaliseHeadline, normalisePath, stripAnsi } from '../src/core/text.ts';
+
+const options = { root: '/home/ann/shop', home: '/home/ann', patterns: [/ACCT-\d+/g] };
+const hide = (text: string) => mask(text, options);
+const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
 
 test('stripAnsi removes the colours Playwright adds and keeps everything else', () => {
   const coloured =
@@ -11,4 +16,81 @@ test('stripAnsi removes the colours Playwright adds and keeps everything else', 
 
 test('stripAnsi removes colour codes written with colons', () => {
   assert.equal(stripAnsi('\u001b[38:2::255:0:0mred\u001b[0m'), 'red');
+});
+
+const MASKED: [name: string, input: string, output: string][] = [
+  ['bearer token', 'Authorization failed: Bearer abc.DEF-123=', 'Authorization failed: Bearer [hidden]'],
+  ['JWT', `got ${jwt} back`, 'got [hidden] back'],
+  ['password=', 'login?user=1 password=hunter2&next=/', 'login?user=1 password=[hidden]&next=/'],
+  ['password in quotes', 'password = "two words" ok', 'password = [hidden] ok'],
+  ['prefixed key', 'STRIPE_API_KEY=sk_live_1', 'STRIPE_API_KEY=[hidden]'],
+  ['JSON secret', '{"accessToken": "a\\"b", "total": 5}', '{"accessToken": "[hidden]", "total": 5}'],
+  ['JSON secret that is a number', '{"cvv":123,"a":1}', '{"cvv":"[hidden]","a":1}'],
+  ['object secret in single quotes', "{ 'client_secret': 'x y' }", "{ 'client_secret': \"[hidden]\" }"],
+  ['header line', 'cookie: sid=1; theme=dark', 'cookie: [hidden]'],
+  ['e-mail address', 'Hello ann.lee+x@mail.example.com!', 'Hello [email]!'],
+  ['encoded e-mail address', '/users/ann%40example.com/orders', '/users/[email]/orders'],
+  ['query string', 'at https://shop.test/a?token=1&b=2#c (x)', 'at https://shop.test/a (x)'],
+  ['query string of a path', "GET '/api/cart?user=7' failed", "GET '/api/cart' failed"],
+  ['login in a URL', 'https://ann:pw@shop.test/a', 'https://shop.test/a'],
+  ['JSON parse error', `SyntaxError: Unexpected token '<', "<h1>"Hi"</h1>\n"... is not valid JSON`, "SyntaxError: Unexpected token '<', (content hidden) is not valid JSON"],
+  ['short JSON parse error', '"secret words" is not valid JSON', '(content hidden) is not valid JSON'],
+  ['path in the repository', 'at /home/ann/shop/tests/a.spec.ts:3', 'at tests/a.spec.ts:3'],
+  ['path in the home folder', '/home/ann/.cache/x and file:///home/ann/y', '~/.cache/x and file://~/y'],
+  ['own pattern', 'account ACCT-991', 'account [hidden]'],
+];
+for (const [name, input, output] of MASKED) {
+  test(`mask hides: ${name}`, () => {
+    assert.equal(hide(input), output);
+    assert.equal(hide(output), output, 'masking twice changes nothing');
+  });
+}
+
+test('mask hides Windows paths with either slash', () => {
+  const windows = { root: 'C:\\Users\\Ann\\shop', home: 'C:\\Users\\Ann', patterns: [] };
+  assert.equal(mask('C:\\Users\\Ann\\shop\\tests\\a.ts c:/users/ann/shop/b.ts C:\\Users\\Ann\\x', windows), 'tests\\a.ts b.ts ~\\x');
+});
+
+test('mask leaves ordinary text alone', () => {
+  for (const text of [
+    "getByLabel('Password')", 'The token is missing', 'Expected: "$20"', '/home/annabel/x', 'https://x.test/home/ann',
+    "locator('input[type=password]')", 'Is this ok? a=b', 'npm install @playwright/test', 'expect(received).toBe(expected)',
+  ]) assert.equal(hide(text), text);
+});
+
+test('masking works in every field of a parsed error', () => {
+  const secrets = `Bearer abcdef password=hunter2 ann@example.com ACCT-1 /home/ann/x ${jwt}`;
+  const message = [
+    `Error: ${secrets}`, `expect(locator).toHaveText(expected) failed ${secrets}`, '',
+    `Locator:  getByText('${secrets}')`, `Expected: "${secrets}"`, `Received: "${secrets} https://a.test/?q=hunter2"`,
+  ].join('\n');
+  const parsed = parseError({ message }, null, options);
+  assert.ok(parsed.locator && parsed.expected && parsed.received);
+  assert.doesNotMatch(JSON.stringify(parsed), /abcdef|hunter2|ann|ACCT|eyJ/);
+  assert.doesNotMatch(maskLine(`step ${secrets}`, options), /abcdef|hunter2|ann|ACCT|eyJ/);
+});
+
+test('masking stays fast on long and awkward text', () => {
+  const start = performance.now();
+  for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
+    parseError({ message: piece.repeat(Math.ceil(100_000 / piece.length)) }, null, options);
+  }
+  const ms = performance.now() - start;
+  assert.ok(ms < 5000, `took ${Math.round(ms)} ms`);
+});
+
+test('normaliseHeadline replaces what changes from run to run', () => {
+  assert.equal(
+    normaliseHeadline('Order 123 (1.5 s) 0b0e7c1a-1111-4222-8333-444455556666 9f86d081884c7d65 at http://localhost:81/x?y failed'),
+    'Order <n> (<n> s) <uuid> <hex> at <url> failed',
+  );
+});
+
+test('normalisePath replaces ids and keeps words', () => {
+  assert.equal(normalisePath('/api/orders/123/'), '/api/orders/:id');
+  assert.equal(normalisePath('/f/0b0e7c1a-1111-4222-8333-444455556666'), '/f/:uuid');
+  assert.equal(normalisePath('/f/9f86d081884c7d659a2feaa0c55ad015'), '/f/:hash');
+  assert.equal(normalisePath('/f/clh3x2q9p0000qw8r5t7y6u1i'), '/f/:id');
+  assert.equal(normalisePath('/blog/how-to-test-in-2024-and-beyond'), '/blog/how-to-test-in-2024-and-beyond');
+  assert.equal(normalisePath('/'), '/');
 });

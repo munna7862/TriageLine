@@ -19,3 +19,15 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 **D7. Two extra files.** `CLAUDE.md` only points to `AGENTS.md`, so Claude Code loads the rules by itself. `test/architecture.test.ts` turns rule 6 and the import rules of plan section 5.2 into a check. It reads the code with the TypeScript parser, so words in strings and comments do not count.
 
 **D8. CI installs no browser yet.** Nothing in `verify` opens one before Sprint 1. T1.1 adds the install step.
+
+## Sprint 1
+
+**D9. Error samples come from 1.56.0 and 1.66.1 (T1.2).** 51 failing tests, captured with `scripts/capture-samples.ts`. The texts that the parser reads are the same in both. The differences are in call logs only. The container that captured them has one Chromium build for both versions; CI uses the matching ones.
+
+**D10. `failOnStatusCode` prints the response body before the call log.** Plan section 7.2 cuts at the call log, so the body would have been stored. The text is now also cut at a line that starts with `Response text:`. The status in `apiRequestContext.get: 500 Internal Server Error` is read as `httpStatus`, because it says the same as the three forms in the plan.
+
+**D11. The text is masked before anything is read from it.** Plan section 7.2 masks each stored string. Masking the whole text first gives the same result, covers every field at once, and never cuts a secret in half. On top of the listed kinds, it hides logins in URLs and whole `authorization` and `cookie` header lines.
+
+**D12. `elementFound` needs a locator.** Newer versions log `locator resolved to <html>` for `expect(page)` checks.
+
+**D13. Limits the plan does not name:** 500 characters for locator, expected and received, 200 for steps and titles, and only the first 100,000 characters of an error are read.

@@ -5,7 +5,7 @@ What was done, and the command that proved it. Newest sprint last.
 | Sprint | State |
 |---|---|
 | 0 Setup | done and merged (`aeb9477`). Open for the owner: make the three `verify` checks required on `main` |
-| 1 Core | built; Gate 1 is open |
+| 1 Core | built and reviewed; waits for the owner to merge |
 | 2 Nightly view | not started |
 | 3 Proof and release | not started |
 
@@ -67,7 +67,7 @@ The review checked the fixes in `38a6d53`: **PASS**. The owner had the pull requ
 
 ## Sprint 1
 
-Each task has its own commit. All commands ran on Linux, Node 22.24.0, Playwright 1.66.1, and the CI table below adds the other systems.
+Each task has its own commit. All commands ran on Linux, Node 22.24.0, Playwright 1.66.1. CI adds the other systems, see below.
 
 | Task | Proof |
 |---|---|
@@ -118,3 +118,14 @@ The same agent checked the fixes at `0bfa3af`: **FAIL**, with 2 major and 4 mino
 | Major, caused by a fix: a label such as `Password:` was read as a secret and broke the locator | `test/parse.test.ts`, `test/text.test.ts` |
 | Major: `Expected status code 500 but got 200` in a thrown error counted as a 500 | D24, `test/parse.test.ts` |
 | Minor: folder names in `configArg` when started outside the repository, lost lines for non-Latin test names, spec files read once per test, secrets in lists and in logins with `/` or `@` | `test/reporter.test.ts`, `test/text.test.ts` |
+
+The third look, at `105abab`: **PASS**, no blocker, no major, 3 minor. All three are fixed: a slow pattern on lines of 50,000 characters and more, more wordings of an expected status code (D24), and a test that spec files are read once. These last fixes have tests, but no agent reviewed them again.
+
+### CI
+
+| Commit | linux, newest Playwright | linux, 1.56.0 | windows |
+|---|---|---|---|
+| `0bfa3af` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53017980184) | pass | pass |
+| `105abab` | pass | pass | pass |
+
+The checks of the last commit are on [pull request 2](https://github.com/munna7862/TriageLine/pull/2/checks).

@@ -140,13 +140,17 @@ test('what a test looked for is not what happened', () => {
 
 test('a thrown text says what was expected and what happened', () => {
   const status = (text: string) => parse(`Error: ${text}`).httpStatus;
-  for (const text of ['Expected status code 500 but got 200', 'expected 200, but expected status code 503', 'It should answer with status code 500', 'Got 200 instead of status code 500', 'status code 500 was expected, got 200']) {
+  for (const text of ['Expected status code 500 but got 200', 'expected 200, but expected status code 503', 'It should answer with status code 500', 'Got 200 instead of status code 500', 'status code 500 was expected, got 200',
+    'API did not return status code 500', 'The call was not answered with status code 500', 'Timed out waiting for status code 503', 'Received 200 while waiting for status code 503',
+    'Wrong answer\nExpected:\nstatus code 500\nReceived:\nstatus code 200', 'It never failed with status code 500', 'status code 500 was not returned', "It wasn't rejected, but no status code 500 came"]) {
     assert.equal(status(text), null, text);
   }
-  for (const text of ['Request failed with status code 500', 'Expected status code 200, got status code 500', 'expected 200 but the answer was status code 500', 'Expected status code 501 but received status code 500', 'Expected: 200\nReceived: status code 500']) {
+  for (const text of ['Request failed with status code 500', 'Expected status code 200, got status code 500', 'status code 500', 'expected 200 but the answer was status code 500', 'Expected status code 501 but received status code 500', 'Expected: 200\nReceived: status code 500', 'Could not load the cart: Request failed with status code 500', 'The service answered with status code 500']) {
     assert.equal(status(text), 500, text);
   }
   assert.equal(parse('Error: Expected ETIMEDOUT but the call worked').netCode, null);
+  for (const text of ['No ECONNREFUSED error was thrown', 'It never got ETIMEDOUT', 'Expected:\nETIMEDOUT']) assert.equal(parse(`Error: ${text}`).netCode, null, text);
+  assert.equal(parse('Error: Could not reach the shop: connect ECONNREFUSED 127.0.0.1:1').netCode, 'ECONNREFUSED');
   assert.equal(parse('Error: Expected 200 but got connect ECONNREFUSED 127.0.0.1:1').netCode, 'ECONNREFUSED');
 });
 

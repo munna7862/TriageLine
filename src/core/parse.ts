@@ -122,16 +122,31 @@ function originOf(url: string | null): string | null {
   }
 }
 
+/** What a test wanted, up to the end of the text before a code. Greedy, so the last such word counts. */
+const WANTED = /^.*\b(?:expect\w*|should|wants?|wanted|must|instead of)\b(.*)$/i;
+const ANSWER = /\b(?:got|but|was|received|returned|answered)\b/i;
+/** Words that come before something that did happen, without "not" in front. */
+const HAPPENED = /^.*(?<!\b(?:not|never|no|n't)\s+)\b(?:failed|got|but|was|received|returned|responded|rejected|answered|connect|getaddrinfo|read|write)\b(.*)$/i;
+const NOT = /\b(?:not|no|never|without|waiting|instead)\b|n't\b/i;
+
 /**
  * The first match that says what happened, not what should have happened: "Expected status code 500
- * but got 200" is no 500. When that is not clear, it does not count.
+ * but got 200" is no 500. With `strict`, a word such as "failed" or "got" must say that it happened.
  */
-function happened(text: string, pattern: RegExp): string | null {
-  for (const line of text.split('\n')) {
+function happened(text: string, pattern: RegExp, strict = false): string | null {
+  const lines = text.split('\n');
+  for (const [i, line] of lines.entries()) {
+    if (/\bexpected\b[^:]*:\s*$/i.test(lines[i - 1] ?? '')) continue;
     for (const match of line.matchAll(pattern)) {
-      const wanted = /.*\b(?:expect\w*|should|wants?|wanted|must|instead of)\b(.*)$/i.exec(line.slice(0, match.index));
-      const answered = !wanted || /\b(?:got|but|was|received|returned|answered)\b/i.test(wanted[1]!);
-      if (answered && !/^\s*(?:(?:is|was|were) )?expected\b/i.test(line.slice(match.index + match[0].length))) return match[1]!;
+      // The words next to the code decide, and a long line stays fast.
+      const before = line.slice(Math.max(0, match.index - 300), match.index);
+      const wanted = WANTED.exec(before);
+      if (wanted && !ANSWER.test(wanted[1]!)) continue;
+      if (/^\s*(?:(?:is|was|were) )?(?:expected|not|never)\b/i.test(line.slice(match.index + match[0].length, match.index + match[0].length + 50))) continue;
+      // A message that starts with the code, such as "Error: status code 500", says it plainly.
+      if (match.index < 100 && /^(?:\w*Error: )+$/.test(before)) return match[1]!;
+      const words = HAPPENED.exec(before);
+      if (words ? !NOT.test(words[1]!) : !strict && !NOT.test(before)) return match[1]!;
     }
   }
   return null;
@@ -150,6 +165,6 @@ function httpStatusOf(full: string, thrown: string, matcher: string | null, expe
   if (found) return Number(found[1]);
   // `not.toThrow()` and `resolves` quote the error that the code threw.
   const quoted = full.split('\n').filter((line) => /^(?:Error message|Rejected to value): /.test(line));
-  const status = happened([thrown, ...quoted].join('\n'), /status code (5\d\d)/g);
+  const status = happened([thrown, ...quoted].join('\n'), /status code (5\d\d)/g, true);
   return status === null ? null : Number(status);
 }

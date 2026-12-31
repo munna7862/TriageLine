@@ -99,6 +99,7 @@ test('masking stays fast on long and awkward text', () => {
   for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', '"token":"', "'token':", '\\"token\\":\\"', '\\', '\\"', 'token:', 'authorization:', '"token":[', '"token":{"a":[', '{ token: ', ', ', 'a://b:c', 'http://u:p/', 'Expected status code 500 ', 'a+', 'x\n', '1 | \n', 'strict mode violation: ', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
     parseError({ message: piece.repeat(Math.ceil(100_000 / piece.length)) }, null, options);
   }
+  for (const word of ['word ', 'was ', 'expected ', 'not ', 'a']) parseError({ message: `${word.repeat(95_000 / word.length)} failed with status code 500 ECONNRESET` }, null, options);
   const ms = performance.now() - start;
   assert.ok(ms < 5000, `took ${Math.round(ms)} ms`);
 });

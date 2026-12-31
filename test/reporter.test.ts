@@ -132,6 +132,12 @@ test.afterAll(() => { throw new Error('after ' + secret(6)); });\n`,
     const at = (line: number, column: number) => startsCall({ file: project.path('a.spec.ts'), line, column });
     assert.deepEqual([at(2, 1), at(2, 5), at(3, 1), at(4, 1), at(6, 1), at(99, 1), at(3, 3), at(5, 1)], [true, true, false, false, false, false, true, true]);
     assert.equal(startsCall({ file: project.path('gone.ts'), line: 1, column: 1 }), true, 'a file that cannot be read says nothing');
+
+    const files = new Map<string, string[]>();
+    const again = () => startsCall({ file: project.path('a.spec.ts'), line: 2, column: 1 }, files);
+    assert.equal(again(), true);
+    project.write({ 'a.spec.ts': '' });
+    assert.equal(again(), true, 'a file is read once for all of its tests');
     project.remove();
   });
 

@@ -7,12 +7,14 @@ import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, relative, resolve } from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult, TestStep } from '@playwright/test/reporter';
+import { analyse } from '../core/analyse.ts';
 import { parseError, parseHeadline, primaryIndex } from '../core/parse.ts';
 import { retryTime } from '../core/retry.ts';
+import { resultLine } from '../core/verdict.ts';
 import { testStatus } from '../core/status.ts';
 import { maskLine, type MaskOptions } from '../core/text.ts';
 import { displayPath, findRepoRoot, folderInRepo, forwardSlashes, readOrigin, repoRelative } from '../environment.ts';
-import { dropPrevious, restorePrevious, RESULTS_DIR, RUN_FILE, setAsidePrevious, writeRun } from '../results.ts';
+import { dropPrevious, restorePrevious, REPORT_FILE, RESULTS_DIR, RUN_FILE, setAsidePrevious, writeReport, writeRun } from '../results.ts';
 import type { FailedAttempt, Location, RunFile, RunInfo, TestRecord } from '../types.ts';
 import { VERSION } from '../version.ts';
 import { readEvidence } from './evidence.ts';
@@ -62,9 +64,13 @@ export default class TriagelineReporter implements Reporter {
         return;
       }
       const run = this.buildRun(config, tests, result);
+      const analysed = analyse(run);
       writeRun(this.outputDir, run);
+      // `triageline merge` makes one report for all shards.
+      if (!run.run.shard) writeReport(this.outputDir, analysed);
       dropPrevious(this.outputDir);
-      console.log(`[triageline] Results: ${displayPath(resolve(this.outputDir, RUN_FILE))}`);
+      const file = displayPath(resolve(this.outputDir, run.run.shard ? RUN_FILE : REPORT_FILE));
+      console.log(`[triageline] ${resultLine(analysed)} ${run.run.shard ? 'Results' : 'Report'}: ${file}`);
     });
   }
 

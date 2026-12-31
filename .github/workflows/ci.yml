@@ -17,7 +17,8 @@ jobs:
       matrix:
         include:
           - { name: 'linux, newest playwright', os: ubuntu-latest, playwright: latest }
-          - { name: 'linux, playwright 1.56.0', os: ubuntu-latest, playwright: 1.56.0 }
+          # Playwright 1.56.0 has no browsers for a newer Ubuntu.
+          - { name: 'linux, playwright 1.56.0', os: ubuntu-24.04, playwright: 1.56.0 }
           - { name: windows, os: windows-latest, playwright: '' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15

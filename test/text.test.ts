@@ -48,7 +48,8 @@ for (const [name, input, output] of MASKED) {
 
 test('mask hides Windows paths with either slash', () => {
   const windows = { root: 'C:\\Users\\Ann\\shop', home: 'C:\\Users\\Ann', patterns: [] };
-  assert.equal(mask('C:\\Users\\Ann\\shop\\tests\\a.ts c:/users/ann/shop/b.ts C:\\Users\\Ann\\x', windows), 'tests\\a.ts b.ts ~\\x');
+  assert.equal(mask('C:\\Users\\Ann\\shop\\tests\\a.ts c:/users/ann/shop/b.ts C:\\Users\\Ann\\x', windows), 'tests/a.ts b.ts ~/x');
+  assert.equal(mask("module 'C:\\Users\\Ann\\shop\\tests\\a.ts' \\d+ C:\\Users\\Ann\\shop\\x\\y.ts:3:1", windows), "module 'tests/a.ts' \\d+ x/y.ts:3:1");
 });
 
 test('mask leaves ordinary text alone', () => {

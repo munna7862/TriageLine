@@ -1,0 +1,130 @@
+import type { AnalysedRun, FailureGroup, TestRecord, TestStatus, Verdict } from '../types.ts';
+import { plural } from '../core/verdict.ts';
+import { callLines, causeText, durationText, failurePlace, placeText, serverOf, sourceUrl, STATUS_TEXT, timeText, VERDICT_TEXT } from './format.ts';
+import { type Html, html, link } from './html.ts';
+import { pageDocument } from './layout.ts';
+import { groupMarkdown } from './markdown.ts';
+
+const VERDICT_TONE: Record<Verdict, string> = { passed: 'good', 'known-only': 'unknown', 'needs-attention': 'product', incomplete: 'environment' };
+
+/** `report.html`, and one page for each published run. */
+export function runPage(run: AnalysedRun): string {
+  const byId = new Map(run.tests.map((test) => [test.id, test]));
+  const body = html`
+<h1>Test run: ${run.run.suite}</h1>
+${metaLine(run)}
+${verdictBox(run)}
+${countList(run.counts)}
+${globalErrors(run.globalErrors)}
+${failures(run, byId)}
+${flakyTests(run)}
+${otherTests(run, 'interrupted', 'Interrupted tests', 'They were still running when the run stopped.')}
+${otherTests(run, 'not-run', 'Tests that did not run', 'They never started. The reasons are at the top of this page.')}
+${otherTests(run, 'blocked', 'Blocked tests', 'An earlier failure in the same serial block or hook stopped them. That failure is listed above.')}`;
+  return pageDocument({ title: `${VERDICT_TEXT[run.verdict]}: ${run.run.suite}`, body, tool: run.tool });
+}
+
+function metaLine({ run, reportUrl }: AnalysedRun): Html {
+  const commit = run.sha ? run.sha.slice(0, 7) : null;
+  const parts: (Html | string)[] = [timeText(run.startedAt), `took ${durationText(run.durationMs)}`];
+  if (run.shard) parts.push(`shard ${run.shard.current} of ${run.shard.total}`);
+  if (run.branch) parts.push(`branch ${run.branch}`);
+  if (commit) parts.push(html`commit ${link(run.repository && `${serverOf(run)}/${run.repository}/commit/${run.sha}`, commit)}`);
+  if (run.playwrightVersion) parts.push(`Playwright ${run.playwrightVersion}`);
+  if (run.ci) parts.push(link(run.ci.url, `CI run ${run.ci.runNumber}`));
+  if (reportUrl) parts.push(link(reportUrl, 'Playwright report'));
+  return html`<p class="meta">${parts.map((part, index) => html`${index > 0 && ' · '}${part}`)}</p>`;
+}
+
+function verdictBox({ verdict, verdictReasons }: AnalysedRun): Html {
+  return html`<div class="verdict ${VERDICT_TONE[verdict]}"><strong>${VERDICT_TEXT[verdict]}</strong>
+${verdictReasons.length > 0 && html`<ul>${verdictReasons.map((reason) => html`<li>${reason}</li>`)}</ul>`}</div>`;
+}
+
+function countList(counts: AnalysedRun['counts']): Html {
+  const order: TestStatus[] = ['failed', 'flaky', 'blocked', 'not-run', 'interrupted', 'skipped', 'passed'];
+  return html`<ul class="counts" aria-label="Number of tests">${order.map((status) => html`<li><b>${counts[status]}</b> ${STATUS_TEXT[status]}</li>`)}
+<li><b>${counts.total}</b> in total</li></ul>`;
+}
+
+function globalErrors(errors: string[]): Html | null {
+  if (errors.length === 0) return null;
+  return html`<h2>Errors outside the tests</h2>${errors.map((error) => html`<div class="card"><pre>${error}</pre></div>`)}`;
+}
+
+function failures(run: AnalysedRun, byId: Map<string, TestRecord>): Html {
+  if (run.groups.length === 0) {
+    return html`<h2>Failures</h2><p>${run.verdict === 'incomplete' ? 'No test failed, but the run is not complete.' : 'No test failed.'}</p>`;
+  }
+  return html`<h2>${plural(run.counts.failed, 'failed test')} in ${plural(run.groups.length, 'group')}</h2>
+${ignoreHint(run.groups)}
+<label class="filter" hidden>Filter by title, file, error or cause <input type="search" autocomplete="off" aria-describedby="filter-state"><span id="filter-state" role="status"></span></label>
+${run.groups.map((group) => groupCard(run, group, group.testIds.map((id) => byId.get(id)!)))}`;
+}
+
+/** One endpoint that always fails would take the blame for everything (7.10). */
+function ignoreHint(groups: FailureGroup[]): Html | null {
+  const failed = groups.reduce((sum, group) => sum + group.testIds.length, 0);
+  const perEndpoint = new Map<string, number>();
+  for (const { key, testIds } of groups) {
+    if (!key.startsWith('api|')) continue;
+    const endpoint = key.slice('api|'.length, key.lastIndexOf('|'));
+    perEndpoint.set(endpoint, (perEndpoint.get(endpoint) ?? 0) + testIds.length);
+  }
+  const found = [...perEndpoint].find(([, count]) => count >= 5 && count > failed / 2);
+  return found ? html`<p class="card">If <code>${found[0]}</code> always fails, add it to <code>ignoreEndpoints</code>.</p>` : null;
+}
+
+function groupCard(run: AnalysedRun, group: FailureGroup, tests: TestRecord[]): Html {
+  const { diagnosis } = group;
+  const first = tests[0]!;
+  const notRecorded = first.failure?.calls === null && !diagnosis.reason.includes('not recorded');
+  return html`<article class="card" data-filter id="g-${group.id}">
+<div class="head"><h3>${group.title}</h3><span class="badge ${diagnosis.cause}">${causeText(diagnosis)}</span><span class="size">${plural(tests.length, 'test')}</span></div>
+<p class="note">In: ${first.title}${tests.length > 1 && `, and ${tests.length - 1} more`}</p>
+<p class="why">${diagnosis.reason}</p>
+${notRecorded && html`<p class="note">API calls were not recorded for ${tests.length === 1 ? 'this test' : 'these tests'}.</p>`}
+<p class="next"><strong>Next:</strong> ${diagnosis.nextStep}</p>
+<div class="actions"><button type="button" hidden data-copy="${groupMarkdown(run, group)}">Copy as Markdown</button></div>
+<details><summary>Show ${tests.length === 1 ? 'the test' : `the ${tests.length} tests`} and the evidence</summary>
+<ul class="tests">${tests.map((test) => failedTest(run, test))}</ul></details>
+</article>`;
+}
+
+function failedTest({ run, reportUrl }: AnalysedRun, test: TestRecord): Html {
+  const failure = test.failure!;
+  const place = failurePlace(test);
+  const links = [run.ci && link(run.ci.url, 'CI run'), reportUrl && link(reportUrl, 'Playwright report')].filter((item) => item !== null && item !== '');
+  const showValues = failure.error && (failure.error.expected !== null || failure.error.received !== null);
+  return html`<li><p class="title">${test.title}</p>
+<p class="meta">${test.project && `${test.project} · `}${link(sourceUrl(run, place.file, place.line), placeText(place))}${place.file !== test.file && ` · test in ${test.file}`} · ${plural(test.attempts, 'attempt')}, ${durationText(test.durationMs)}${links.map((item) => html` · ${item}`)}</p>
+<dl class="facts">
+${showValues && html`<dt>Expected</dt><dd><code>${failure.error!.expected ?? 'not known'}</code></dd><dt>Received</dt><dd><code>${failure.error!.received ?? 'not known'}</code></dd>`}
+<dt>API calls</dt><dd>${bullets(callLines(failure))}</dd>
+${failure.steps.length > 0 && html`<dt>Steps before it</dt><dd>${bullets(failure.steps)}</dd>`}
+${failure.otherErrors.length > 0 && html`<dt>Other errors</dt><dd>${bullets(failure.otherErrors)}</dd>`}
+</dl>
+${failure.error && html`<pre>${failure.error.text}</pre>`}</li>`;
+}
+
+function bullets(lines: string[]): Html {
+  return lines.length === 1 ? html`${lines[0]}` : html`<ul>${lines.map((line) => html`<li>${line}</li>`)}</ul>`;
+}
+
+function flakyTests(run: AnalysedRun): Html | null {
+  const tests = run.tests.filter((test) => test.status === 'flaky');
+  if (tests.length === 0) return null;
+  return html`<h2>${plural(tests.length, 'flaky test')}</h2><p class="note">Failed first, then passed on a retry.</p>
+${tests.map((test) => html`<article class="card">
+<div class="head"><h3>${test.title}</h3>${test.diagnosis && html`<span class="badge ${test.diagnosis.cause}">${causeText(test.diagnosis)}</span>`}</div>
+${test.diagnosis && html`<p class="why">${test.diagnosis.reason}</p>`}
+${test.failure && html`<details><summary>Show the evidence</summary><ul class="tests">${failedTest(run, test)}</ul></details>`}
+</article>`)}`;
+}
+
+function otherTests(run: AnalysedRun, status: TestStatus, heading: string, note: string): Html | null {
+  const tests = run.tests.filter((test) => test.status === status);
+  if (tests.length === 0) return null;
+  return html`<h2>${heading}</h2><p class="note">${note}</p>
+<details${tests.length <= 10 && html` open`}><summary>${plural(tests.length, 'test')}</summary><ul class="plain">${tests.map((test) => html`<li>${test.title} <span class="size">${test.project && `${test.project} · `}${placeText(test)}</span></li>`)}</ul></details>`;
+}

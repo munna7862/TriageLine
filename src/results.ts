@@ -1,7 +1,8 @@
 /** The files in triageline-results/. */
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { RunFile } from './types.ts';
+import { runPage } from './page/run-page.ts';
+import type { AnalysedRun, RunFile } from './types.ts';
 
 export const RESULTS_DIR = 'triageline-results';
 export const RUN_FILE = 'run.json';
@@ -34,4 +35,9 @@ export function dropPrevious(dir: string): void {
 export function writeRun(dir: string, run: RunFile): void {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, RUN_FILE), `${JSON.stringify(run, null, 1)}\n`);
+}
+
+export function writeReport(dir: string, run: AnalysedRun): void {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, REPORT_FILE), runPage(run));
 }

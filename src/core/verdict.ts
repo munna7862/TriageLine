@@ -5,6 +5,19 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** The one line in the terminal, for example "7 failed tests in 3 groups (2 named, 1 to investigate)." */
+export function resultLine({ verdict, verdictReasons, counts, groups }: Pick<AnalysedRun, 'verdict' | 'verdictReasons' | 'counts' | 'groups'>): string {
+  const named = groups.filter((group) => group.diagnosis.cause !== 'unknown').length;
+  const sentences = [
+    groups.length === 0
+      ? `No failed tests in ${plural(counts.total, 'test')}.`
+      : `${plural(counts.failed, 'failed test')} in ${plural(groups.length, 'group')} (${named} named, ${groups.length - named} to investigate).`,
+  ];
+  if (counts.flaky > 0) sentences.push(`${plural(counts.flaky, 'flaky test')}.`);
+  if (verdict === 'incomplete') sentences.push(`Incomplete: ${verdictReasons[0]}.`);
+  return sentences.join(' ');
+}
+
 export interface VerdictInput {
   run: RunInfo;
   counts: AnalysedRun['counts'];

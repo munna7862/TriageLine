@@ -48,7 +48,8 @@ test.describe('hook', () => { test.beforeAll(() => { throw new Error('no databas
         'skips inside': 'skipped', 'expected to fail': 'passed', 'unexpected pass': 'failed', 'group › nested, [email]': 'passed',
         'declared in a helper': 'failed', 'serial › first': 'failed', 'serial › second': 'blocked', 'hook › one': 'failed', 'hook › two': 'blocked',
       });
-      assert.match(stdout, /\[triageline\] .*triageline-results\/run\.json/);
+      assert.match(stdout, /^\[triageline\] 6 failed tests in 6 groups \(0 named, 6 to investigate\)\. 1 flaky test\. Report: triageline-results\/report\.html$/m);
+      assert.equal(project.has('triageline-results/report.html'), true);
 
       const fails = find(run, 'fails');
       assert.equal(fails.file, 'tests/states.spec.ts');
@@ -179,7 +180,10 @@ test.describe('hook', () => { test.beforeAll(() => { throw new Error('no databas
 
   test('a shard without tests writes a file', () =>
     withProject('shard', { 'playwright.config.ts': configText(), ...PASSING }, async (project) => {
-      assert.equal((await project.playwright(['test', '--shard=2/2'])).code, 0);
+      const { code, stdout } = await project.playwright(['test', '--shard=2/2']);
+      assert.equal(code, 0);
+      assert.match(stdout, /^\[triageline\] No failed tests in 0 tests\. Results: triageline-results\/run\.json$/m);
+      assert.equal(project.has('triageline-results/report.html'), false, 'merge makes the report');
       const run = project.run();
       assert.deepEqual(run.run.shard, { current: 2, total: 2 });
       assert.deepEqual([run.tests.length, run.run.runnerStatus], [0, 'passed']);

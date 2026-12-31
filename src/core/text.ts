@@ -54,14 +54,17 @@ function folderPattern(folder: string | null): RegExp | null {
   return new RegExp(`(?<![\\w.~-])${windows ? '' : '[\\\\/]'}${body}(?![\\w.-])`, windows ? 'gi' : 'g');
 }
 
+const REST_OF_PATH = `([^\\s'"\`<>|?*:]*)`;
+const forward = (path: string) => path.replace(/\\+/g, '/');
+
 /** Removes secrets, e-mail addresses, query strings and local folders. Safe to run twice. */
 export function mask(text: string, options: MaskOptions): string {
   let result = text;
   const root = folderPattern(options.root);
   // With the slash after it, so that a path below the root becomes relative.
-  if (root) result = result.replace(new RegExp(`${root.source}[\\\\/]*`, root.flags), '');
+  if (root) result = result.replace(new RegExp(`${root.source}[\\\\/]*${REST_OF_PATH}`, root.flags), (_, rest: string) => forward(rest));
   const home = folderPattern(options.home);
-  if (home) result = result.replace(home, '~');
+  if (home) result = result.replace(new RegExp(home.source + REST_OF_PATH, home.flags), (_, rest: string) => `~${forward(rest)}`);
   for (const [pattern, replacement] of SECRETS) result = result.replace(pattern, replacement);
   for (const pattern of options.patterns) result = result.replace(pattern, HIDDEN);
   return result;

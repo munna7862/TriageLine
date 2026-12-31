@@ -31,3 +31,7 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 **D12. `elementFound` needs a locator.** Newer versions log `locator resolved to <html>` for `expect(page)` checks.
 
 **D13. Limits the plan does not name:** 500 characters for locator, expected and received, 200 for steps and titles, and only the first 100,000 characters of an error are read.
+
+**D14. The CI job for Playwright 1.56.0 runs on Ubuntu 24.04.** `ubuntu-latest` is now 26.04, and 1.56.0 has no browsers for it.
+
+**D15. A card on the run page also names its first test.** Titles such as `Error: expect(received).toBe(expected)` say little without it, and the test list is closed at first.

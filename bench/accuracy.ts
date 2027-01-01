@@ -38,12 +38,18 @@ export function sectionText({ title, about, score, playwright, limits }: { title
   ].join('\n');
 }
 
+/** Also when the target is missed: the real result is published (plan section 9.4). */
 export function writeSection(name: string, text: string): void {
+  writeFileSync(FILE, putSection(existsSync(FILE) ? readFileSync(FILE, 'utf8') : null, name, text));
+}
+
+/** The text of the file with this section in place of the old one. */
+export function putSection(file: string | null, name: string, text: string): string {
   const [start, end] = [`<!-- ${name}:start -->`, `<!-- ${name}:end -->`];
   const section = `${start}\n${text}\n${end}`;
-  const old = existsSync(FILE) ? readFileSync(FILE, 'utf8').replaceAll('\r\n', '\n') : INTRO;
+  const old = (file ?? INTRO).replaceAll('\r\n', '\n');
   const [from, to] = [old.indexOf(start), old.indexOf(end)];
-  writeFileSync(FILE, from === -1 || to === -1 ? `${old.trimEnd()}\n\n${section}\n` : old.slice(0, from) + section + old.slice(to + end.length));
+  return from === -1 || to === -1 ? `${old.trimEnd()}\n\n${section}\n` : old.slice(0, from) + section + old.slice(to + end.length);
 }
 
 /** The commit whose code was measured. Changed sources would make that untrue, so they are mentioned. */

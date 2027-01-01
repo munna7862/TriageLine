@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { DEFAULT_CONFIG, loadConfig } from '../src/config.ts';
@@ -129,4 +129,13 @@ test('an invalid known issue is an error that names the key, and no entry is use
     assert.deepEqual(config.knownIssues, []);
   }
   assert.match(load({ knownIssues: [KNOWN, KNOWN] }).errors[0]!, /"knownIssues\[1\]\.id" is used twice: KI-1/);
+});
+
+test('the example in the README is a valid config', () => {
+  const example = /```json\r?\n([\s\S]*?)```/.exec(readFileSync(join(ROOT, 'README.md'), 'utf8'))![1]!;
+  const file = join(dir, 'readme.config.json');
+  writeFileSync(file, example);
+  const { config, errors } = loadConfig({ file });
+  assert.deepEqual(errors, []);
+  assert.deepEqual([config.suite, config.rules.length, config.knownIssues.length, config.redact.length], ['nightly-ui', 1, 1, 1]);
 });

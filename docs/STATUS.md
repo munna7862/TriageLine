@@ -220,7 +220,7 @@ Precision: 100.0% (12 of 12 named causes are right)
 Coverage:  60.0% (12 of 20 failures got a name)
 ```
 
-These are the numbers that plan section 9.2 expects.
+These are the numbers that plan section 9.2 expects. **Limit:** the named causes in this set are only 500 answers and dropped calls, and it was tried once with a prototype before the build. It checks the machinery and does not prove general accuracy.
 
 ### T3.2 Blind score
 
@@ -236,6 +236,8 @@ $ npm run bench:blind
 Precision: 100.0% (6 of 6 named causes are right)
 Coverage:  25.0% (6 of 24 failures got a name)
 ```
+
+Git shows the order of the commits, but it cannot prove that nobody scored the set before, or what the author had seen. That rests on this record. For a next set, push it before the scorer is connected.
 
 Three pairs of tests in this set share one cause but show different errors. Each of these tests is a group of its own.
 
@@ -266,6 +268,8 @@ A test takes 73 ms without Triageline. It adds 3.0 ms (median), 3.9 ms (mean).
 The whole run takes 5.2 s without Triageline. It adds 0.40 s.
 ```
 
+The reviewer measured 1.0 ms (median) and 1.5 ms (mean) on the same machine, so the README says less than 5 ms.
+
 ### T3.6 Release
 
 `npm publish --dry-run`: `triageline@0.1.0`, 67 files, 67.7 kB. For the owner, in a new clone of `main`:
@@ -284,8 +288,25 @@ Then a GitHub release for the tag `v0.1.0` with the text of `CHANGELOG.md`. Afte
 
 | | Target | Result | Command |
 |---|---|---|---|
-| M1 | at least 90% of the named causes right, on each set | blind set 6 of 6, API fault set 12 of 12 | `npm run bench:blind`, `npm run bench:heldout` |
+| M1 | at least 90% of the named causes right, on each set | blind set 6 of 6, API fault set 12 of 12 (only 500s and dropped calls, see the limit in T3.1) | `npm run bench:blind`, `npm run bench:heldout` |
 | M2 | share that got a name, no target | blind set 6 of 24, API fault set 12 of 20 | the same |
 | M3 | seeds grouped exactly as listed | all 35 | `npm run bench:tune` |
 | M4 | no spec files changed for the adoption | met. automation-frameworks: 8 files, buggy-books: 11, each with two or three lines in the README of the suite. buggy-books also moved four more workflows from Node 20 to 22, because Triageline needs Node 22.18 | `git show --stat 4ac3261` and `git show --stat 54f6c22` there |
 | M5 | 0 runtime dependencies | 0 | `npm ls --omit=dev` |
+
+### Review
+
+An independent agent reviewed `7731324` in its own clone: **FAIL**, with 3 major and 6 minor findings. It agreed with all 24 labels of the blind set, and no rule in `src/` had changed. All nine are fixed.
+
+| Finding | Fix |
+|---|---|
+| Major: without a git identity, the squash command in the README deleted the whole pages branch | each step runs only after the one before it. Tried without an identity (nothing changes) and in a normal and a single-branch clone (1 commit, same files) |
+| Major: with a browser that does not start, `bench:blind` published 100% | the browser is started first, every launch error is refused, and the checks have tests (`bench/checks.ts`) |
+| Major: the README showed 12 of 12 without its limit | the limit is in the README and in this file |
+| Minor: a wrong label in `truth.json`, and ports that must be closed, were not checked | both stop the run |
+| Minor: `bench:heldout` scored any number of faults | it stops when the faults or failures are more than 15% from the planned 40 and 20. A missed target is still written, because plan 9.4 wants the real result published |
+| Minor: no tests for the sections of `docs/ACCURACY.md` and the example in the README | `test/accuracy.test.ts`, `test/config.test.ts` |
+| Minor: git is weak proof that the set came before the score | said in T3.2 |
+| Minor: `triageline check --help` failed | fixed |
+
+After the fixes both scores are the same as before, so `docs/ACCURACY.md` keeps the first measurement.

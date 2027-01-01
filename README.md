@@ -66,7 +66,7 @@ The report also counts tests that are **blocked** (an earlier failure in the sam
 | Blind set: 24 failures by an author who did not know the rules | **6 of 6** | 6 of 24 (25%) |
 | API fault set: the API of another app, broken on purpose | **12 of 12** | 12 of 20 (60%) |
 
-So most failures in the blind set stay "To investigate". Both sets are small and use small demo apps, so your suite can give other results. [docs/ACCURACY.md](https://github.com/munna7862/TriageLine/blob/main/docs/ACCURACY.md) has the tables and the limits.
+So most failures in the blind set stay "To investigate". Both sets are small and use small demo apps, so your suite can give other results. The API fault set only holds 500 answers and dropped calls among its named causes, and it was tried once with a prototype before Triageline was built. It shows that the parts work together, not how accurate Triageline is in general. [docs/ACCURACY.md](https://github.com/munna7862/TriageLine/blob/main/docs/ACCURACY.md) has the tables and the limits.
 
 ## History on GitHub Pages
 
@@ -83,11 +83,12 @@ The job needs `permissions: { contents: write }`. Under Settings > Pages, choose
 - With shards, put the `triageline-results` of each shard in its own folder, such as `shards/1` and `shards/2`, and run `npx triageline merge shards` first. The merged run is written to `triageline-results`. If a shard is missing, it is published as incomplete. [examples](https://github.com/munna7862/TriageLine/tree/main/examples) has complete workflows with and without shards.
 - Only the folder `triage` is changed. A branch that `publish` creates also gets an empty file `.nojekyll`. Nothing is ever force-pushed.
 - Runs older than 90 days are removed, for all suites. Change this with `--keep-days`, and use the same value for every suite.
-- Git keeps the history of the branch. If it gets too big, squash it while nothing is publishing:
+- Git keeps the history of the branch. If it gets too big, squash it while nothing is publishing. In Bash (on Windows: Git Bash):
 
   ```bash
-  git fetch origin gh-pages
-  git push --force-with-lease origin "$(git commit-tree 'origin/gh-pages^{tree}' -m 'Squash the pages')":refs/heads/gh-pages
+  git fetch origin +gh-pages:refs/remotes/origin/gh-pages &&
+    squashed=$(git commit-tree 'origin/gh-pages^{tree}' -m 'Squash the pages') &&
+    git push --force-with-lease=gh-pages:origin/gh-pages origin "$squashed:refs/heads/gh-pages"
   ```
 
 ## What is stored, and who can see it
@@ -179,7 +180,7 @@ Start them with `npx`. `npx triageline --help` lists all options.
 - Text typed into an editable heading, or repeated by the page ("Results for …"), can be stored.
 - Playwright 1.56.0 sometimes reports wrong line numbers in ES module projects. The command to run a group again can then run a whole file.
 
-The reporter never changes the result of your test run. The fixture and the reporter add about 4 ms to a short test (measured with `npm run overhead`: 100 tests, 5 runs each way).
+The reporter never changes the result of your test run. The fixture and the reporter add less than 5 ms to a short test (measured with `npm run overhead`: 100 tests, 5 runs each way).
 
 ## Development
 

@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 import { must, npm, run } from '../../scripts/tools.ts';
 import { analyse } from '../../src/core/analyse.ts';
 import type { Cause, RunFile, TestRecord } from '../../src/types.ts';
+import { heldoutProblems } from '../checks.ts';
 import { REPO, sectionText, TARGET, writeSection } from '../accuracy.ts';
 import { formatScore, score } from '../score.ts';
 
@@ -99,6 +100,9 @@ try {
     }
   }));
   const failed = perFault.flat();
+
+  const problems = heldoutProblems({ applicable: faults.length, failures: failed.length });
+  if (problems.length) throw new Error(`This run cannot be scored: ${problems.join(', ')}.`);
 
   const result = score(failed, (test) => truth.get(test)!);
   say('done\n');

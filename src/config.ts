@@ -22,6 +22,8 @@ export interface LoadedConfig {
   config: Config;
   /** One line for each problem, with the name of the key. */
   errors: string[];
+  /** False when the suite name is only the default. */
+  hasSuite: boolean;
 }
 
 export interface ConfigSources {
@@ -111,7 +113,7 @@ export function loadConfig({ file, required = false, options = {}, env = {} }: C
     config.pageClues = false;
     errors.push('Values and page clues are hidden until this is fixed');
   }
-  return { config, errors };
+  return { config, errors, hasSuite: [fromFile, fromEnv, fromOptions].some((source) => source.suite !== undefined) };
 }
 
 /** A problem deeper inside a value, for example at `rules[0].cause`. */

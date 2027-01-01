@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-/** The command line (docs/PLAN.md 7.9). Exit codes: 0 fine, 1 the run needs attention, 2 bad input. */
+/** The command line (docs/PLAN.md 7.9). Exit codes: 0 fine, 1 the run needs attention or could not be published, 2 bad input. */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { type Config, CONFIG_FILE, loadConfig } from './config.ts';
+import { type Config, CONFIG_FILE, loadConfig, readSuite } from './config.ts';
 import { analyse } from './core/analyse.ts';
 import { ALL_SHARDS, mergeRuns } from './core/merge.ts';
 import { applyPrivacy } from './core/privacy.ts';
 import { plural, resultLine } from './core/verdict.ts';
-import { displayPath } from './environment.ts';
+import { displayPath, findRepoRoot, folderInRepo, originUrl, readOrigin } from './environment.ts';
 import { VERDICT_TEXT } from './page/format.ts';
+import { publishFolder, PublishError } from './publish/git.ts';
+import { updateSite } from './publish/site.ts';
 import { addJobSummary, REPORT_FILE, RESULTS_DIR, RUN_FILE, writeReport, writeRun } from './results.ts';
 import type { AnalysedRun, RunFile } from './types.ts';
 import { VERSION } from './version.ts';
@@ -21,6 +23,11 @@ const USAGE = `triageline ${VERSION}
 
   triageline merge <folder...> [--out <folder>] [--config <file>]
       Makes one run of the shards whose ${RUN_FILE} is somewhere below the folders.
+
+  triageline publish [--suite <name>] [--input <run.json>] [--config <file>] [--dry-run]
+                     [--branch gh-pages] [--dir triage] [--remote <address>] [--keep-days 90]
+      Adds the run to the pages on a branch of your repository. Without a run file, the run
+      is added as incomplete, so a job that died is not overlooked.
 
   triageline check [--input <run.json>] [--config <file>]
       Prints the result. Exit code 0 when the run passed, 1 when it needs attention or is incomplete.
@@ -55,6 +62,13 @@ const SETUP = `Set up Triageline in a Playwright project:
 
 5. Run your tests and open ${RESULTS_DIR}/${REPORT_FILE} in the folder of your Playwright config.
 
+6. For a history on GitHub Pages, add a step after the tests in your workflow. Its job needs
+   "permissions: { contents: write }", and Pages must be switched on for the branch gh-pages.
+
+   - if: always() && github.ref == 'refs/heads/main'
+     run: npx --no-install triageline publish --suite ui
+     env: { GITHUB_TOKEN: '\${{ github.token }}' }
+
 Optional: ${CONFIG_FILE} next to playwright.config.ts for your own rules.`;
 
 /** Wrong use or unusable files: one line on stderr, exit code 2. */
@@ -75,14 +89,14 @@ function readRun(path: string): RunFile {
   return run as RunFile;
 }
 
-function readConfig(file: string | undefined): Config {
-  const { config, errors } = loadConfig({ file: resolve(file ?? CONFIG_FILE), required: file !== undefined });
+function readConfig(file: string | undefined): { config: Config; hasSuite: boolean } {
+  const { config, errors, hasSuite } = loadConfig({ file: resolve(file ?? CONFIG_FILE), required: file !== undefined, env: process.env });
   if (errors.length > 0) throw new InputError(errors.join('\n'));
-  return config;
+  return { config, hasSuite };
 }
 
 function analyseFile(input: string, configFile: string | undefined): AnalysedRun {
-  const config = readConfig(configFile);
+  const { config } = readConfig(configFile);
   return analyse(applyPrivacy(readRun(input), config), config);
 }
 
@@ -109,9 +123,80 @@ function readShards(folders: string[]): RunFile[] {
   return files;
 }
 
+/** A run that left no file, for example because the job died (8). */
+function missingRun(suite: string): RunFile {
+  const root = findRepoRoot(process.cwd());
+  return {
+    schemaVersion: 1, tool: VERSION, globalErrors: [], tests: [],
+    run: {
+      suite, startedAt: new Date().toISOString(), durationMs: 0, playwrightVersion: null, runnerStatus: 'missing', shard: null, missingShards: [],
+      ...readOrigin(process.env, root), workingDir: folderInRepo(root, process.cwd()), configArg: null,
+    },
+  };
+}
+
+interface PublishOptions {
+  suite?: string;
+  input?: string;
+  branch?: string;
+  dir?: string;
+  remote?: string;
+  'keep-days'?: string;
+  config?: string;
+  'dry-run'?: boolean;
+}
+
+async function publish(options: PublishOptions): Promise<number> {
+  const branch = options.branch ?? 'gh-pages';
+  if (!/^[\w@+][\w.@+/-]*$/.test(branch) || /\.\.|@\{|\/\/|\/\.|\.lock(?:\/|$)|[/.]$/.test(branch)) throw new InputError(`--branch: "${branch}" is not the name of a branch.`);
+  const dir = (options.dir ?? 'triage').replace(/\/$/, '');
+  if (!dir.split('/').every((part) => /^[\w.][\w. -]*$/.test(part) && !/^\.+$/.test(part) && part.toLowerCase() !== '.git')) {
+    throw new InputError(`--dir: "${dir}" must be a folder inside the branch, without "..".`);
+  }
+  const keepDays = Number(options['keep-days'] ?? 90);
+  if (!Number.isInteger(keepDays) || keepDays < 1) throw new InputError('--keep-days must be a whole number, 1 or higher.');
+  const remote = options.remote === undefined ? originUrl(process.cwd()) : existsSync(options.remote) ? resolve(options.remote) : options.remote;
+  if (!remote) throw new InputError('There is no git remote "origin" here. Name the repository with --remote.');
+  if (remote.startsWith('-')) throw new InputError(`--remote: "${remote}" is not an address.`);
+  let suite: string | null = null;
+  try {
+    if (options.suite !== undefined) suite = readSuite(options.suite);
+  } catch (error) {
+    throw new InputError(`--suite ${(error as Error).message}.`);
+  }
+
+  const { config, hasSuite } = readConfig(options.config);
+  const input = resolve(options.input ?? `${RESULTS_DIR}/${RUN_FILE}`);
+  let file: RunFile;
+  if (existsSync(input)) {
+    file = readRun(input);
+  } else {
+    if (suite === null && !hasSuite) throw new InputError(`${displayPath(input)} does not exist. To publish that there are no results, name the suite with --suite.`);
+    file = missingRun(config.suite);
+    console.log(`[triageline] ${displayPath(input)} does not exist, so the run is published as incomplete.`);
+  }
+  if (suite !== null) file = { ...file, run: { ...file.run, suite } };
+  const { shard } = file.run;
+  if (shard && shard.current !== ALL_SHARDS && shard.total > 1) {
+    throw new InputError(`${displayPath(input)} is only shard ${shard.current} of ${shard.total}. Use "triageline merge" first, and publish its result.`);
+  }
+  const run = analyse(applyPrivacy(file, config), config);
+
+  console.log('[triageline] Pages of a public repository are public. Error texts and API paths will be visible.');
+  const skipped = new Set<string>();
+  const result = await publishFolder({ remote, branch, dir, dryRun: options['dry-run'] ?? false, env: process.env }, `Triageline: ${run.run.suite}, ${run.run.startedAt}`, (folder) =>
+    updateSite(folder, run, { keepDays, now: Date.now(), tool: VERSION, onSkipped: (path) => skipped.add(path) }));
+  for (const path of skipped) console.error(`[triageline] ${dir}/${path} is not a run of this version of Triageline. It was skipped.`);
+  const place = `${branch}/${dir}`;
+  if (result.status === 'pushed') console.log(`[triageline] Published ${run.run.suite} to ${place}. ${resultLine(run)}`);
+  if (result.status === 'unchanged') console.log(`[triageline] Nothing changed in ${place}. This run is published already.`);
+  if (result.status === 'dry-run') console.log([`[triageline] Dry run: nothing was pushed. ${plural(result.files.length, 'file')} would change on ${branch}:`, ...result.files.map((name) => `  ${name}`)].join('\n'));
+  return 0;
+}
+
 const TEXT_OPTION = { type: 'string' } as const;
 
-function main(args: string[]): number {
+async function main(args: string[]): Promise<number> {
   const [command, ...rest] = args;
   switch (command) {
     case 'report': {
@@ -125,7 +210,7 @@ function main(args: string[]): number {
     }
     case 'merge': {
       const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { out: TEXT_OPTION, config: TEXT_OPTION } });
-      const config = readConfig(values.config);
+      const { config } = readConfig(values.config);
       const merged = applyPrivacy(mergeRuns(readShards(positionals)), config);
       const out = resolve(values.out ?? RESULTS_DIR);
       const run = analyse(merged, config);
@@ -136,6 +221,13 @@ function main(args: string[]): number {
       const shards = shard ? `Merged ${shard.total - missingShards.length} of ${plural(shard.total, 'shard')}. ` : '';
       console.log(`[triageline] ${shards}${resultLine(run)} Report: ${displayPath(resolve(out, REPORT_FILE))}`);
       return 0;
+    }
+    case 'publish': {
+      const { values } = parseArgs({
+        args: rest,
+        options: { suite: TEXT_OPTION, input: TEXT_OPTION, branch: TEXT_OPTION, dir: TEXT_OPTION, remote: TEXT_OPTION, 'keep-days': TEXT_OPTION, config: TEXT_OPTION, 'dry-run': { type: 'boolean' } },
+      });
+      return publish(values);
     }
     case 'check': {
       const { values } = parseArgs({ args: rest, options: { input: TEXT_OPTION, config: TEXT_OPTION } });
@@ -159,9 +251,9 @@ function main(args: string[]): number {
 }
 
 try {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
   // parseArgs names the wrong option in its message.
   console.error(`[triageline] ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 2;
+  process.exitCode = error instanceof PublishError ? 1 : 2;
 }

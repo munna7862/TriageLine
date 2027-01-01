@@ -19,7 +19,7 @@ function load(content: unknown, sources: { options?: object; env?: Record<string
 }
 
 test('without a file the defaults apply', () => {
-  assert.deepEqual(loadConfig({ file: join(dir, 'none.json') }), { config: DEFAULT_CONFIG, errors: [] });
+  assert.deepEqual(loadConfig({ file: join(dir, 'none.json') }), { config: DEFAULT_CONFIG, errors: [], hasSuite: false });
   assert.match(loadConfig({ file: join(dir, 'none.json'), required: true }).errors[0]!, /none\.json does not exist/);
 });
 

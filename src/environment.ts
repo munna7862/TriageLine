@@ -45,6 +45,11 @@ function git(dir: string, ...args: string[]): string | null {
   return result.status === 0 ? result.stdout.trim() || null : null;
 }
 
+/** The address of `origin` of the repository around a folder. */
+export function originUrl(dir: string): string | null {
+  return git(dir, 'remote', 'get-url', 'origin');
+}
+
 /** Commit, branch and repository name: from GitHub Actions, or else from git. */
 export function readOrigin(env: Env, dir: string): Pick<RunInfo, 'ci' | 'branch' | 'sha' | 'repository'> {
   if (env.GITHUB_ACTIONS === 'true' && env.GITHUB_RUN_ID) {
@@ -62,11 +67,10 @@ export function readOrigin(env: Env, dir: string): Pick<RunInfo, 'ci' | 'branch'
     };
   }
   const branch = git(dir, 'rev-parse', '--abbrev-ref', 'HEAD');
-  const remote = git(dir, 'remote', 'get-url', 'origin');
   return {
     ci: null,
     branch: branch === 'HEAD' ? null : branch,
     sha: git(dir, 'rev-parse', 'HEAD'),
-    repository: /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(remote ?? '')?.[1] ?? null,
+    repository: /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(originUrl(dir) ?? '')?.[1] ?? null,
   };
 }

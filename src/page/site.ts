@@ -43,9 +43,10 @@ function badge(run: AnalysedRun): Html {
   return html`<span class="badge ${VERDICT_TONE[run.verdict]}">${VERDICT_TEXT[run.verdict]}</span>`;
 }
 
-function resultText(run: AnalysedRun): string {
-  // Without any test, the reason says more than a row of zeros.
-  return run.counts.total === 0 && run.verdictReasons.length > 0 ? `${run.verdictReasons.join('. ')}.` : `${plural(run.counts.total, 'test')}: ${countsText(run.counts)}`;
+/** The numbers, and for an incomplete run first why they are not the whole story. */
+function resultText({ verdict, verdictReasons, counts }: AnalysedRun): string {
+  const numbers = counts.total > 0 || verdict !== 'incomplete' ? [`${plural(counts.total, 'test')}: ${countsText(counts)}`] : [];
+  return [...(verdict === 'incomplete' ? verdictReasons.slice(0, 1).map((reason) => `${reason}.`) : []), ...numbers].join(' ');
 }
 
 function homePage(latest: AnalysedRun[], tool: string): string {

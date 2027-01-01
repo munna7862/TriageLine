@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { type Config, CONFIG_FILE, loadConfig, readSuite } from './config.ts';
+import { type Config, CONFIG_FILE, checkRun, loadConfig, problemOf, readSuite } from './config.ts';
 import { analyse } from './core/analyse.ts';
 import { ALL_SHARDS, mergeRuns } from './core/merge.ts';
 import { applyPrivacy } from './core/privacy.ts';
@@ -28,6 +28,7 @@ const USAGE = `triageline ${VERSION}
                      [--branch gh-pages] [--dir triage] [--remote <address>] [--keep-days 90]
       Adds the run to the pages on a branch of your repository. Without a run file, the run
       is added as incomplete, so a job that died is not overlooked.
+      --keep-days removes older runs of all suites, so use the same value for every suite.
 
   triageline check [--input <run.json>] [--config <file>]
       Prints the result. Exit code 0 when the run passed, 1 when it needs attention or is incomplete.
@@ -73,7 +74,8 @@ Optional: ${CONFIG_FILE} next to playwright.config.ts for your own rules.`;
 
 /** Wrong use or unusable files: one line on stderr, exit code 2. */
 class InputError extends Error {}
-class OtherVersionError extends InputError {}
+/** This one file cannot be used. Others next to it can. */
+class UnusableFileError extends InputError {}
 
 function readRun(path: string): RunFile {
   let run: Partial<RunFile> | null;
@@ -81,12 +83,22 @@ function readRun(path: string): RunFile {
     run = JSON.parse(readFileSync(path, 'utf8')) as Partial<RunFile> | null;
   } catch (error) {
     const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
-    throw new InputError(missing ? `${displayPath(path)} does not exist. Run your tests with the Triageline reporter first.` : `${displayPath(path)} cannot be read: ${(error as Error).message}`);
+    throw new UnusableFileError(missing ? `${displayPath(path)} does not exist. Run your tests with the Triageline reporter first.` : `${displayPath(path)} cannot be read: ${(error as Error).message}`);
   }
   if (run?.schemaVersion !== 1 || !run.run || !Array.isArray(run.tests) || !Array.isArray(run.globalErrors)) {
-    throw new OtherVersionError(`${displayPath(path)} is not a run file of this version of Triageline.`);
+    throw new UnusableFileError(`${displayPath(path)} is not a run file of this version of Triageline.`);
+  }
+  try {
+    checkRun(run);
+  } catch (error) {
+    throw new InputError(`${displayPath(path)} is damaged or was changed: ${problemOf(error)}.`);
   }
   return run as RunFile;
+}
+
+/** The reporter options are stored in the run file. They win over the config file, as in the reporter (7.6). */
+function analyseRun(file: RunFile, config: Config): AnalysedRun {
+  return analyse(applyPrivacy(file, config), { ...config, ...file.options });
 }
 
 function readConfig(file: string | undefined): { config: Config; hasSuite: boolean } {
@@ -97,7 +109,7 @@ function readConfig(file: string | undefined): { config: Config; hasSuite: boole
 
 function analyseFile(input: string, configFile: string | undefined): AnalysedRun {
   const { config } = readConfig(configFile);
-  return analyse(applyPrivacy(readRun(input), config), config);
+  return analyseRun(readRun(input), config);
 }
 
 /** Every run.json below the folders. A result of an earlier merge is no shard. */
@@ -109,17 +121,21 @@ function readShards(folders: string[]): RunFile[] {
       .filter((entry) => entry.isFile() && entry.name === RUN_FILE)
       .map((entry) => resolve(join(entry.parentPath, entry.name)));
   });
+  let skipped: UnusableFileError | null = null;
   const files = [...new Set(paths)].sort().flatMap((path) => {
     try {
       const file = readRun(path);
       return file.run.shard?.current === ALL_SHARDS ? [] : [file];
     } catch (error) {
-      if (!(error instanceof OtherVersionError)) throw error;
+      if (!(error instanceof UnusableFileError)) throw error;
+      skipped ??= error;
       console.error(`[triageline] ${error.message} It was skipped.`);
       return [];
     }
   });
   if (files.length === 0) throw new InputError(`No ${RUN_FILE} of a run was found below ${folders.join(', ')}.`);
+  // Without shard numbers, nobody would see that a part is missing.
+  if (skipped && files.some((file) => !file.run.shard)) throw skipped;
   return files;
 }
 
@@ -180,7 +196,7 @@ async function publish(options: PublishOptions): Promise<number> {
   if (shard && shard.current !== ALL_SHARDS && shard.total > 1) {
     throw new InputError(`${displayPath(input)} is only shard ${shard.current} of ${shard.total}. Use "triageline merge" first, and publish its result.`);
   }
-  const run = analyse(applyPrivacy(file, config), config);
+  const run = analyseRun(file, config);
 
   console.log('[triageline] Pages of a public repository are public. Error texts and API paths will be visible.');
   const skipped = new Set<string>();
@@ -213,7 +229,7 @@ async function main(args: string[]): Promise<number> {
       const { config } = readConfig(values.config);
       const merged = applyPrivacy(mergeRuns(readShards(positionals)), config);
       const out = resolve(values.out ?? RESULTS_DIR);
-      const run = analyse(merged, config);
+      const run = analyseRun(merged, config);
       writeRun(out, merged);
       writeReport(out, run);
       addJobSummary(run);

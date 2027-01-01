@@ -99,6 +99,8 @@ export interface RunFile {
   tool: string;              // package version
   run: RunInfo;
   globalErrors: string[];    // masked
+  /** Reporter options that decide about the result. The commands cannot read playwright.config.ts. */
+  options?: { minTests?: number; reportUrl?: string };
   tests: TestRecord[];
 }
 

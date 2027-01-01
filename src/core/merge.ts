@@ -11,6 +11,7 @@ export function mergeRuns(files: RunFile[]): RunFile {
   if (files.length === 0) throw new Error('There is no run to merge.');
   sameFor(files, 'suites', (run) => run.suite);
   sameFor(files, 'commits', (run) => run.sha ?? 'not known');
+  sameFor(files, 'CI runs', (run) => run.ci?.runId ?? 'none');
   sameFor(files, 'numbers of shards', (run) => String(run.shard?.total ?? 'none'));
   const [only] = files;
   const total = only!.run.shard?.total;

@@ -28,17 +28,17 @@ test('run key: start, CI run and attempt, or a short hash outside CI', () => {
 });
 
 test('a group without enough history is not called new', () => {
-  assert.equal(textFor(run(50, [failing()]), []), 'Not enough history yet (0 of 3 runs)');
-  assert.equal(textFor(run(50, [failing()]), many(2)), 'Not enough history yet (2 of 3 runs)');
-  assert.equal(textFor(run(50, [failing()]), many(3)), 'New: not seen in the last 3 runs');
-  assert.equal(textFor(run(50, [failing()]), [run(1, [failing()]), run(2)]), 'Seen in 1 of the last 2 runs, first on 2027-01-02');
+  assert.equal(textFor(run(50, [failing()]), []), 'Not enough history yet (0 of 3 complete runs)');
+  assert.equal(textFor(run(50, [failing()]), many(2)), 'Not enough history yet (2 of 3 complete runs)');
+  assert.equal(textFor(run(50, [failing()]), many(3)), 'New: not seen in the last 3 complete runs');
+  assert.equal(textFor(run(50, [failing()]), [run(1, [failing()]), run(2)]), 'Seen in 1 of the last 2 complete runs, first on 2027-01-02');
 });
 
 test('only the last 30 runs count', () => {
   const since = (index: number) => many(31, (number) => run(number, number === index ? [failing()] : undefined));
-  assert.equal(textFor(run(50, [failing()]), since(0)), 'New: not seen in the last 30 runs');
-  assert.equal(textFor(run(50, [failing()]), since(1)), 'Seen in 1 of the last 30 runs, first on 2027-01-02');
-  assert.equal(textFor(run(50, [failing()]), many(31, (number) => run(number, [failing()]))), 'Seen in 30 of the last 30 runs, first on 2027-01-02');
+  assert.equal(textFor(run(50, [failing()]), since(0)), 'New: not seen in the last 30 complete runs');
+  assert.equal(textFor(run(50, [failing()]), since(1)), 'Seen in 1 of the last 30 complete runs, first on 2027-01-02');
+  assert.equal(textFor(run(50, [failing()]), many(31, (number) => run(number, [failing()]))), 'Seen in 30 of the last 30 complete runs, first on 2027-01-02');
 });
 
 test('later runs, other branches, other suites and incomplete runs do not count', () => {
@@ -46,8 +46,15 @@ test('later runs, other branches, other suites and incomplete runs do not count'
     run(60, [failing()]), run(1, [failing()], { branch: 'feature' }), run(2, [failing()], { suite: 'other' }),
     run(3, [failing()], { runnerStatus: 'interrupted' }), run(4, [failing()], { branch: null }),
   ];
-  assert.equal(textFor(run(50, [failing()]), others), 'Not enough history yet (0 of 3 runs)');
-  assert.equal(textFor(run(50, [failing()]), [...others, ...many(3)]), 'New: not seen in the last 3 runs');
+  assert.equal(textFor(run(50, [failing()]), others), 'Not enough history yet (0 of 3 complete runs)');
+  assert.equal(textFor(run(50, [failing()]), [...others, ...many(3)]), 'New: not seen in the last 3 complete runs');
+});
+
+test('an earlier attempt of the same CI run is no earlier run', () => {
+  const ci = (runId: string, attempt: number) => ({ ci: { runId, attempt, runNumber: 1, workflow: 'w', url: 'u' } });
+  const first = run(49, [failing()], ci('7', 1));
+  assert.equal(textFor(run(50, [failing()], ci('7', 2)), [...many(3), first]), 'New: not seen in the last 3 complete runs');
+  assert.equal(textFor(run(50, [failing()], ci('8', 1)), [...many(3), first]), 'Seen in 1 of the last 4 complete runs, first on 2027-02-19');
 });
 
 test('a group that is marked as known later is not new', () => {
@@ -55,7 +62,7 @@ test('a group that is marked as known later is not new', () => {
   const split = run(50, [failing(), { ...failing(), id: 'b', title: 'b' }], {}, [issue]);
   const earlier = many(3, (index) => run(index, [failing()]));
   assert.equal(split.groups.length, 2);
-  for (const group of split.groups) assert.equal(historyText(groupHistory(group, earlierRuns(split, [...earlier, split]))), 'Seen in 3 of the last 3 runs, first on 2027-01-01');
+  for (const group of split.groups) assert.equal(historyText(groupHistory(group, earlierRuns(split, [...earlier, split]))), 'Seen in 3 of the last 3 complete runs, first on 2027-01-01');
 });
 
 test('runs are sorted by time, whatever their order', () => {
@@ -112,6 +119,13 @@ test('a known issue that stopped appearing is listed', () => {
   assert.deepEqual(unseen(many(4, quiet)), [], 'only 4 runs');
   assert.deepEqual(unseen([...many(4, quiet), run(9, undefined, { runnerStatus: 'interrupted' }, [issue()])]), [], 'only 4 complete runs');
   assert.deepEqual(unseen([...many(4, quiet), run(4, [flaky('a', 1)], {}, [issue()])]), [], 'a flaky test may still hit it');
+});
+
+test('a known issue is not listed when its test failed under another known issue', () => {
+  const other: KnownIssue = { id: 'A', title: 'A', url: null, file: null, testTitle: 'cart', expires: '2027-12-31', match: { title: /^cart$/ } };
+  const runs = many(5, (index) => run(index, [failing()], {}, [other, issue()]));
+  assert.equal(runs[0]!.groups[0]!.knownIssue?.id, 'A');
+  assert.deepEqual(unseen(runs), []);
 });
 
 test('a known issue whose tests did not run is not listed', () => {

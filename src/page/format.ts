@@ -33,10 +33,10 @@ export function knownText({ id, title }: { id: string; title: string }): string 
   return `${id}: ${title}`;
 }
 
-/** "Seen in 4 of the last 30 runs, first on 2027-01-02" */
+/** "Seen in 4 of the last 30 complete runs, first on 2027-01-02" */
 export function historyText({ seen, runs, first }: GroupHistory): string {
-  if (first !== null) return `Seen in ${seen} of the last ${plural(runs, 'run')}, first on ${first.slice(0, 10)}`;
-  return runs < ENOUGH_RUNS ? `Not enough history yet (${runs} of ${ENOUGH_RUNS} runs)` : `New: not seen in the last ${runs} runs`;
+  if (first !== null) return `Seen in ${seen} of the last ${plural(runs, 'complete run')}, first on ${first.slice(0, 10)}`;
+  return runs < ENOUGH_RUNS ? `Not enough history yet (${runs} of ${ENOUGH_RUNS} complete runs)` : `New: not seen in the last ${runs} complete runs`;
 }
 
 /** Never 100% while something is missing, and never 0% while there is something. */

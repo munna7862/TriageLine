@@ -84,7 +84,7 @@ test('the links lead from home to suite, run and group, and back', () => open('i
   await page.getByRole('article').getByRole('link', { name: 'ui' }).click();
   await page.waitForURL(/runs\/ui\/20270106T020000Z-6-1\.html#g-[0-9a-f]{10}$/);
   const group = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'GET /api/cart answered 500' }) });
-  assert.match(await group.innerText(), /New: not seen in the last 5 runs/);
+  assert.match(await group.innerText(), /New: not seen in the last 5 complete runs/);
   await page.getByRole('link', { name: 'ui', exact: true }).click();
   await page.waitForURL(/suites\/ui\.html$/);
   await page.getByRole('link', { name: '2027-01-05 02:00 UTC' }).first().click();

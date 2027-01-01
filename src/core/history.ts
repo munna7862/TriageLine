@@ -31,12 +31,13 @@ export function suiteRuns(suite: string, runs: AnalysedRun[]): { all: AnalysedRu
   return { all, branch: all.filter((run) => run.run.branch === all.at(-1)!.run.branch) };
 }
 
-/** The up to 30 complete runs of the same suite and branch before this one. */
+/** The up to 30 complete runs of the same suite and branch before this one. An earlier attempt of the same CI run is no earlier run. */
 export function earlierRuns(current: AnalysedRun, runs: AnalysedRun[]): AnalysedRun[] {
   const { suite, branch } = current.run;
   const same = sortRuns(runs.filter((run) => run.run.suite === suite && run.run.branch === branch));
   const at = same.findIndex((run) => runKey(run.run) === runKey(current.run));
-  return lastComplete(at === -1 ? same : same.slice(0, at));
+  const { ci } = current.run;
+  return lastComplete((at === -1 ? same : same.slice(0, at)).filter((run) => !ci || run.run.ci?.runId !== ci.runId));
 }
 
 export interface GroupHistory {
@@ -101,7 +102,8 @@ export function passRates(runs: AnalysedRun[]): { run: AnalysedRun; rate: number
 /**
  * Known issues of the latest run that matched nothing in the last 5 complete runs, although tests
  * in their file or with their title ran in each of them. Runs from before the entry existed prove
- * nothing, and a flaky test may still hit the problem on its first attempt.
+ * nothing. A flaky test may still hit the problem on its first attempt, and a test that failed under
+ * another known issue may match this one too.
  */
 export function unseenIssues(runs: AnalysedRun[]): AnalysedRun['knownIssues'] {
   const last = runs.filter(isComplete).slice(-UNSEEN_RUNS);
@@ -113,7 +115,8 @@ export function unseenIssues(runs: AnalysedRun[]): AnalysedRun['knownIssues'] {
     const covers = (test: TestRecord) => filePattern?.test(test.file) !== false && titlePattern?.test(test.title) !== false;
     return last.every((run) => {
       const covered = run.tests.filter((test) => didRun(test) && covers(test));
-      return run.knownIssues.some((issue) => issue.id === id) && covered.length > 0 && covered.every((test) => test.status !== 'flaky') && !run.groups.some((group) => group.knownIssue?.id === id);
+      const known = new Set(run.groups.flatMap((group) => (group.knownIssue ? group.testIds : [])));
+      return run.knownIssues.some((issue) => issue.id === id) && covered.length > 0 && covered.every((test) => test.status !== 'flaky' && !known.has(test.id)) && !run.groups.some((group) => group.knownIssue?.id === id);
     });
   });
 }

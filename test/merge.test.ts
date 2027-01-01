@@ -92,6 +92,12 @@ test('a setup test that ran in every shard counts once, with its worst result', 
   assert.equal(statusOf('interrupted', 'failed'), 'failed');
 });
 
+test('files of two CI runs are refused, also for the same commit', () => {
+  const ci = (runId: string) => ({ ci: { runId, attempt: 1, runNumber: 5, workflow: 'w', url: 'u' } });
+  assert.throws(() => mergeRuns([shard(1, [], ci('7')), shard(2, [], ci('8'))]), /different CI runs: 7, 8/);
+  assert.equal(mergeRuns([shard(1, [], ci('7')), shard(2, [], ci('7'))]).run.missingShards.length, 2);
+});
+
 describe('triageline merge', { concurrency: 4 }, () => {
   const CLI = join(ROOT, 'src', 'cli.ts');
   const merge = (project: Project, args: string[], env = {}) => runNode([CLI, 'merge', ...args], { cwd: project.dir, env });
@@ -142,6 +148,26 @@ describe('triageline merge', { concurrency: 4 }, () => {
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stderr, /shards\/2\/run\.json .*skipped/);
     assert.deepEqual(project.run().run.missingShards, [2]);
+  }));
+
+  test('a cut-off file counts as a missing shard', () => withProject('merge-cut', {
+    'shards/1/run.json': text(shard(1, [], { shard: { current: 1, total: 2 } })), 'shards/2/run.json': '{ "schemaVersion": 1, "ru', 'plain/1/run.json': text(runFile([])), 'plain/2/run.json': '{',
+  }, async (project) => {
+    const result = await merge(project, ['shards']);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stderr, /shards\/2\/run\.json cannot be read.*skipped/);
+    assert.deepEqual(project.run().run.missingShards, [2]);
+    const plain = await merge(project, ['plain', '--out', 'plain-out']);
+    assert.equal(plain.code, 2, 'without shard numbers nobody would see that something is missing');
+    assert.equal(project.has('plain-out'), false);
+  }));
+
+  test('minTests and reportUrl of the reporter also count after a merge', () => withProject('merge-options', {
+    'shards/1/run.json': text({ ...shard(1, [record()], { shard: { current: 1, total: 1 } }), options: { minTests: 5, reportUrl: 'https://report.test/{suite}' } }),
+  }, async (project) => {
+    const result = await merge(project, ['shards']);
+    assert.match(result.stdout, /Incomplete: Only 1 test found, at least 5 expected/);
+    assert.match(readFileSync(project.path('triageline-results/report.html'), 'utf8'), /https:\/\/report\.test\/default/);
   }));
 
   test('two real shards give the same groups as one run', () => withProject('merge-real', {

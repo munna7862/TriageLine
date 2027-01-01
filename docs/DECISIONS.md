@@ -90,4 +90,12 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 
 **D41. `TRIAGELINE_SUITE` also counts as a configured name for `publish`.** When there is a run file, its own name is used, unless `--suite` is given.
 
-**D42. A secret in a sentence is hidden too.** Plan section 7.2 lists `key=value`. The two repositories that use Triageline first name their steps `Entering password: <value>`, which would have been public. So the word after `password:` and the other secret names is hidden, also when it is harmless ("Invalid password: must have 8 characters"). A network error after the colon stays, because a cause rule needs it.
+**D42. A secret in a sentence is hidden too.** Plan section 7.2 lists `key=value`. The two repositories that use Triageline first name their steps `Entering password: <value>`, which would have been public. So the word or the quoted text after `password:` and the other secret names is hidden, also when it is harmless ("Invalid password: must have 8 characters"). The name of a step is free text, so there everything after the secret name is hidden. Labels such as `getByLabel('Password:')`, selectors such as `#password:visible` and a complete network error code after the colon stay, because locators and cause rules need them. Without a colon or `=` ("Entering password hunter2") nothing shows where the secret is; `redact` covers that.
+
+**D43. `run.json` holds `minTests` and `reportUrl` when they are reporter options.** The commands cannot read `playwright.config.ts`, so a page could say "Passed" where the report said "Incomplete". They win over the config file, as in plan section 7.6. One shard alone is not compared with `minTests`; the merged run is. The field is optional, so `schemaVersion` stays 1.
+
+**D44. `publish` stops when the folder has pages but no data.** Then `index.html` or a page in `suites` belongs to somebody else and would be overwritten. It also stops at a symbolic link in the folder. A suite page is only deleted together with the last data of its suite.
+
+**D45. A run file is checked before its values become paths.** `publish` may run in a job with a write token and read a file from a less trusted job. A wrong suite name, time, CI run or shard number exits with code 2.
+
+**D46. Small differences from the plan after the review of Sprint 2.** The history texts say "complete runs", because incomplete runs do not count. An earlier attempt of the same CI run is not an earlier run. `merge` refuses files of two CI runs, and counts a cut-off file as a missing shard. A password in the address of `--remote` is sent as a header, because git passes the address to its helpers as an argument.

@@ -8,7 +8,7 @@ Groups Playwright test failures by cause, names the cause only when there is evi
 
 After a Playwright run, `triageline-results/report.html` shows the failed tests in groups with one likely cause each. A group says why, what to check next, and how to run its tests again. Without evidence it says "To investigate" and never guesses.
 
-`triageline publish` adds the run to pages on a branch such as `gh-pages`: one page for each run and suite, and a home page. They show whether a failure is new, which tests are often flaky and how much test time retries cost. `triageline merge` makes one run of several shards. Workflows to copy are in [examples](examples).
+`triageline publish` adds the run to pages on a branch such as `gh-pages`: one page for each run and suite, and a home page. They show whether a failure is new, which tests are often flaky and how much test time retries cost. `triageline merge` makes one run of several shards. Runs older than 90 days are removed, for all suites; change this with `--keep-days`, and use the same value for every suite. Workflows to copy are in [examples](examples).
 
 To see a report, run `npm run bench:tune` and open `bench/tune/triageline-results/report.html`: 35 tests that fail on purpose.
 

@@ -7,13 +7,13 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, relative, resolve } from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult, TestStep } from '@playwright/test/reporter';
-import { type Config, CONFIG_FILE, loadConfig } from '../config.ts';
+import { type Config, type LoadedConfig, CONFIG_FILE, loadConfig } from '../config.ts';
 import { analyse } from '../core/analyse.ts';
 import { parseError, parseHeadline, primaryIndex } from '../core/parse.ts';
 import { retryTime } from '../core/retry.ts';
 import { resultLine } from '../core/verdict.ts';
 import { testStatus } from '../core/status.ts';
-import { maskLine, type MaskOptions } from '../core/text.ts';
+import { maskLine, maskStep, type MaskOptions } from '../core/text.ts';
 import { displayPath, findRepoRoot, folderInRepo, forwardSlashes, isOutside, readOrigin, repoRelative } from '../environment.ts';
 import { addJobSummary, dropPrevious, restorePrevious, REPORT_FILE, RESULTS_DIR, RUN_FILE, setAsidePrevious, writeReport, writeRun } from '../results.ts';
 import type { FailedAttempt, Location, RunFile, RunInfo, TestRecord } from '../types.ts';
@@ -75,9 +75,10 @@ export default class TriagelineReporter implements Reporter {
         restorePrevious(this.outputDir, this.previous);
         return;
       }
-      const settings = this.readSettings();
-      const run = this.buildRun(config, tests, result, settings);
-      const analysed = analyse(run, settings);
+      const { config: settings, options } = this.readSettings();
+      const run = this.buildRun(config, tests, result, settings, options);
+      // One shard has only a part of the tests, so `triageline merge` counts them.
+      const analysed = analyse(run, run.run.shard ? { ...settings, minTests: 0 } : settings);
       writeRun(this.outputDir, run);
       // `triageline merge` makes one report for all shards.
       if (!run.run.shard) writeReport(this.outputDir, analysed);
@@ -103,16 +104,16 @@ export default class TriagelineReporter implements Reporter {
     }
   }
 
-  private readSettings(): Config {
+  private readSettings(): LoadedConfig {
     const { configFile } = this.options;
-    const { config, errors } = loadConfig({
+    const loaded = loadConfig({
       file: resolve(this.configDir, configFile ?? CONFIG_FILE), required: configFile !== undefined, options: this.options, env: process.env,
     });
-    for (const error of errors) console.error(`[triageline] ${error}`);
-    return config;
+    for (const error of loaded.errors) console.error(`[triageline] ${error}`);
+    return loaded;
   }
 
-  private buildRun(config: FullConfig, tests: TestCase[], result: FullResult, settings: Config): RunFile {
+  private buildRun(config: FullConfig, tests: TestCase[], result: FullResult, settings: Config, { minTests, reportUrl }: Partial<Config>): RunFile {
     const root = findRepoRoot(tests[0] ? specFile(tests[0]) : config.rootDir);
     const maskOptions: MaskOptions = { root, home: homedir(), patterns: settings.redact };
     const run: RunInfo = {
@@ -133,6 +134,7 @@ export default class TriagelineReporter implements Reporter {
       schemaVersion: 1,
       tool: VERSION,
       run,
+      ...(minTests === undefined && !reportUrl ? {} : { options: { ...(minTests === undefined ? {} : { minTests }), ...(reportUrl ? { reportUrl } : {}) } }),
       globalErrors: this.globalErrors.map((error) => parseError(error, null, maskOptions, settings.storeValues).text),
       tests: tests.map((test) => testRecord(test, result.status, root, maskOptions, settings, files)),
     };
@@ -210,7 +212,7 @@ function failedAttempt(results: TestResult[], expected: TestCase['expectedStatus
     status: result.status,
     error: error ? parseError(error, location(error, root), options, storeValues) : null,
     otherErrors: result.errors.filter((_, i) => i !== primary).map((other) => parseHeadline(other, options)),
-    steps: stepTitles(result.steps).slice(-10).map((title) => maskLine(title, options)),
+    steps: stepTitles(result.steps).slice(-10).map((title) => maskStep(title, options)),
     calls: evidence?.calls ?? null,
     callsDropped: evidence?.dropped ?? 0,
     page: storeValues && pageClues ? (evidence?.page ?? null) : null,

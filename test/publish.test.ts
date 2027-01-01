@@ -1,12 +1,12 @@
 /** `triageline publish` against local repositories, without a network (docs/PLAN.md 8). */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { runKey } from '../src/core/history.ts';
-import { gitEnvironment, hideSecrets } from '../src/publish/git.ts';
+import { gitEnvironment, hideSecrets, publishFolder } from '../src/publish/git.ts';
 import type { AnalysedRun, RunFile, RunInfo, TestRecord } from '../src/types.ts';
 import { attempt, call, record, runFile, TEXT } from './helpers/build.ts';
 import { Project, ROOT, runNode } from './helpers/project.ts';
@@ -64,12 +64,24 @@ class Site {
   }
   /** Puts other content on the branch, from a normal clone. */
   seed(files: Record<string, string>, branch = 'gh-pages'): void {
-    const work = this.project.path('seed');
-    this.git('init', '-q', work);
-    for (const [name, text] of Object.entries(files)) {
+    this.seedWith((work) => {
+      for (const [name, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(work, name)), { recursive: true });
+        writeFileSync(join(work, name), text);
+      }
+    }, branch);
+  }
+  seedLink(name: string, target: string): void {
+    this.seedWith((work) => {
       mkdirSync(dirname(join(work, name)), { recursive: true });
-      writeFileSync(join(work, name), text);
-    }
+      symlinkSync(target, join(work, name));
+    }, 'gh-pages');
+  }
+  private seedWith(fill: (work: string) => void, branch: string): void {
+    const work = this.project.path('seed');
+    rmSync(work, { recursive: true, force: true });
+    this.git('init', '-q', work);
+    fill(work);
     this.git('-C', work, 'add', '-A', '-f');
     this.git('-C', work, '-c', 'user.name=x', '-c', 'user.email=x@x.test', 'commit', '-qm', 'seed');
     this.git('-C', work, 'push', '-q', this.remote, `HEAD:refs/heads/${branch}`);
@@ -105,6 +117,74 @@ describe('publish', { concurrency: 4 }, () => {
     for (const path of Object.keys(others)) assert.equal(after[path], before[path], path);
     assert.ok(after['triage/index.html'], 'also when the branch ignores such files');
     assert.equal(Object.keys(after).length, Object.keys(before).length + 4);
+  }));
+
+  test('pages that Triageline did not make stop it, and a page of an unknown suite stays', () => withSite('foreign', async (site) => {
+    for (const [branch, path] of [['one', 'triage/index.html'], ['two', 'triage/suites/mine.html']] as const) {
+      site.seed({ [path]: 'mine' }, branch);
+      const before = site.files(branch);
+      site.write(aRun());
+      const result = await site.publish(['--branch', branch]);
+      assert.equal(result.code, 2, result.stdout);
+      assert.match(result.stderr, new RegExp(`${path.slice(7).replace('.', '\\.')}.*--dir`));
+      assert.deepEqual(site.files(branch), before);
+    }
+    site.seed({ 'triage/suites/mine.html': 'mine', 'triage/data/runs/x/readme.txt': 'x' }, 'three');
+    await site.publishes(aRun(), ['--branch', 'three']);
+    assert.equal(site.read('triage/suites/mine.html', 'three'), 'mine');
+  }));
+
+  test('a run file with a wrong suite, time or CI run is refused', () => withSite('crafted', async (site) => {
+    const ci = { runId: '1', attempt: 1, runNumber: 1, workflow: 'w', url: 'https://u.test' };
+    for (const info of [
+      { suite: '../../../../../escaped' }, { suite: '../x' }, { suite: '.git' }, { startedAt: '../../../x' }, { startedAt: '2027-13-01T00:00:00.000Z' },
+      { ci: { ...ci, runId: '/../../../x' } }, { ci: { ...ci, attempt: '1/../../x' as unknown as number } }, { shard: { current: 'x' as unknown as number, total: 2 } },
+    ] as Partial<RunInfo>[]) {
+      site.write(aRun(info));
+      const result = await site.publish();
+      assert.equal(result.code, 2, JSON.stringify(info) + result.stdout);
+      assert.match(result.stderr, /run\.json .*(?:suite|startedAt|ci|shard)/);
+    }
+    assert.deepEqual(site.branches(), []);
+  }));
+
+  test('a symbolic link in the folder stops it', { skip: process.platform === 'win32' }, () => withSite('link', async (site) => {
+    site.project.write({ 'outside/x.txt': 'x' });
+    site.seedLink('triage/data/runs', site.project.path('outside'));
+    site.write(aRun());
+    const result = await site.publish();
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /triage\/data\/runs is a symbolic link/);
+    assert.deepEqual(readdirSync(site.project.path('outside')), ['x.txt']);
+  }));
+
+  test('a change to a file that is not its own stops before the push', () => withSite('own-files', async (site) => {
+    site.seed({ 'triage/notes.txt': 'mine' });
+    const target = { remote: site.remote, branch: 'gh-pages', dir: 'triage', dryRun: false, env: { ...process.env, ...site.env } };
+    await assert.rejects(publishFolder(target, 'x', (folder) => rmSync(join(folder, 'notes.txt'))), /triage\/notes\.txt would have changed too/);
+    assert.equal(site.commits(), 1);
+  }));
+
+  test('a branch whose name is the folder of another one is not tried 10 times', () => withSite('name', async (site) => {
+    site.seed({ 'a.txt': 'a' }, 'gh-pages/old');
+    site.write(aRun());
+    const result = await site.publish();
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /cannot create|cannot lock/);
+    assert.doesNotMatch(result.stderr, /Other publishers/);
+  }));
+
+  test('a remote "origin" in the settings of the user is not used', () => withSite('global-origin', async (site) => {
+    site.project.write({ 'no-config': '[remote "origin"]\n\turl = /nonexistent\n\tpushurl = /nonexistent\n' });
+    await site.publishes(aRun());
+    assert.deepEqual(site.branches(), ['gh-pages']);
+  }));
+
+  test('minTests and reportUrl of the reporter also count when publishing', () => withSite('options-in-run', async (site) => {
+    await site.publishes({ ...aRun({}, [record()]), options: { minTests: 100, reportUrl: 'https://report.test/{suite}' } });
+    assert.match(site.read('triage/index.html'), /Incomplete[\s\S]*at least 100 expected/);
+    const page = Object.keys(site.files()).find((path) => path.startsWith('triage/runs/'))!;
+    assert.match(site.read(page), /https:\/\/report\.test\/default/);
   }));
 
   test('publishing the same run twice succeeds and adds no commit', () => withSite('twice', async (site) => {
@@ -221,12 +301,14 @@ describe('publish', { concurrency: 4 }, () => {
 
   test('data of another version is skipped and kept, with its pages', () => withSite('version', async (site) => {
     const key = '20990101T000000Z-1-1';
-    site.seed({ [`triage/data/runs/new/${key}.json`]: '{ "schemaVersion": 2 }', [`triage/runs/new/${key}.html`]: 'page', 'triage/suites/new.html': 'suite', 'triage/data/runs/new/readme.txt': 'x' });
+    site.seed({ [`triage/data/runs/new/${key}.json`]: '{ "schemaVersion": 2 }', [`triage/runs/new/${key}.html`]: 'page', 'triage/suites/new.html': 'suite', 'triage/data/runs/new/readme.txt': 'x',
+      [`triage/data/runs/new/${key.replace('-1-1', '-2-1')}.json`]: '{ "schemaVersion": 1, "run": { "suite": "new" }, "tests": [], "groups": [] }', [`triage/data/runs/new/${key.replace('-1-1', '-3-1')}.json`]: JSON.stringify({ ...aRun({ suite: 'new', startedAt: '2099-01-01T00:00:00.000Z', ci: { runId: '3', attempt: 1, runNumber: 1, workflow: 'w', url: 'u' } }), groups: [] }) });
     const before = site.files();
     const name = site.write(aRun());
     const result = await site.publish(['--input', name]);
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stderr, /data\/runs\/new\/20990101T000000Z-1-1\.json .*skipped/);
+    assert.equal(result.stderr.match(/It was skipped/g)?.length, 3, 'also data of this version that is damaged');
     for (const [path, id] of Object.entries(before)) assert.equal(site.files()[path], id, path);
   }));
 
@@ -272,7 +354,7 @@ describe('publish', { concurrency: 4 }, () => {
     const log = readFileSync(trace, 'utf8');
     assert.match(log, /"argv":\["git(\.exe)?","push"/);
     const base64 = Buffer.from(`x-access-token:${token}`).toString('base64');
-    for (const text of [JSON.stringify(results), log.split('\n').filter((line) => !line.includes('localhost:9')).join('\n'), JSON.stringify(site.files())]) {
+    for (const text of [JSON.stringify(results), log, JSON.stringify(site.files())]) {
       assert.ok(!text.includes(token) && !text.includes(base64));
     }
   }));
@@ -311,6 +393,20 @@ test('the login goes to github.com only, next to existing settings', () => {
     assert.doesNotMatch(JSON.stringify(gitEnvironment(env, remote)), /AUTHORIZATION/, remote);
   }
   assert.doesNotMatch(JSON.stringify(gitEnvironment({}, 'https://github.com/o/r.git')), /AUTHORIZATION/);
+});
+
+test('a login in the address becomes a header, so it is in no argument', () => {
+  const basic = (login: string) => `AUTHORIZATION: basic ${Buffer.from(login).toString('base64')}`;
+  for (const [remote, address, login] of [
+    ['https://ann:p%40ss@git.test:8443/o/r.git', 'https://git.test:8443/o/r.git', 'ann:p@ss'],
+    ['https://ghp_abc123@github.com/o/r.git', 'https://github.com/o/r.git', 'ghp_abc123:'],
+  ] as const) {
+    const values = Object.entries(gitEnvironment({ GITHUB_TOKEN: 'tok' }, remote)).filter(([key]) => key.startsWith('GIT_CONFIG_VALUE')).map(([, value]) => value);
+    assert.ok(values.includes(address), remote);
+    assert.ok(values.includes(basic(login)));
+    assert.ok(!values.includes(basic('x-access-token:tok')), 'the login of the address wins');
+  }
+  assert.ok(Object.values(gitEnvironment({}, 'https://ann@git.test/o/r.git')).includes('https://ann@git.test/o/r.git'), 'a name alone is for the credential helper');
 });
 
 test('secrets are taken out of every message', () => {

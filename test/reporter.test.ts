@@ -1,10 +1,11 @@
 /** The reporter in the real test runner: every row of both tables in plan section 3. */
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { rerunCommand } from '../src/core/rerun.ts';
 import { startsCall } from '../src/playwright/reporter.ts';
-import { configText, ES_MODULES, find, Project, statuses } from './helpers/project.ts';
+import { configText, ES_MODULES, find, Project, ROOT, runNode, statuses } from './helpers/project.ts';
 
 const HEAD = "import { test, expect } from '@playwright/test';\n";
 const PASSING = { 'tests/a.spec.ts': `${HEAD}test('ok', () => {});\n` };
@@ -88,6 +89,8 @@ test.describe('hook', () => { test.beforeAll(() => { throw new Error('no databas
 const secret = (n) => 'password=leak-' + n + ' corp-acme-' + n;
 test('title ' + secret(1), async ({}, info) => {
   await test.step('step ' + secret(2), async () => {});
+  await test.step('Entering password: "leak-7" leak-8', async () => {});
+  await test.step('Entering password:leak-9 leak-10', async () => {});
   const call = { method: 'GET', origin: 'http://corp-acme.test', path: '/api/corp-acme/token=leak-3', status: 404, failure: null };
   const page = { path: '/corp-acme', heading: 'corp-acme', near: { kind: 'similar', role: 'button', name: 'corp-acme' } };
   await info.attach('triageline-evidence', { contentType: 'application/json', body: JSON.stringify({ schemaVersion: 1, calls: [call], dropped: 0, page }) });
@@ -100,8 +103,21 @@ test.afterAll(() => { throw new Error('after ' + secret(6)); });\n`,
       await project.playwright();
       const [test] = project.run().tests;
       assert.equal(test!.failure!.otherErrors.length >= 2, true);
-      assert.deepEqual([test!.failure!.steps.length, test!.failure!.calls?.length, test!.failure!.page?.heading], [1, 1, '[hidden]']);
+      assert.deepEqual([test!.failure!.steps.length, test!.failure!.calls?.length, test!.failure!.page?.heading], [3, 1, '[hidden]']);
       for (const file of ['run.json', 'report.html']) assert.doesNotMatch(readFileSync(project.path(`triageline-results/${file}`), 'utf8'), /leak-|corp-acme/, file);
+    }));
+
+  test('minTests and reportUrl of the reporter also count in the commands', () =>
+    withProject('options', { 'playwright.config.ts': configText('', "{ minTests: 5, reportUrl: 'https://report.test/{suite}' }"), ...PASSING }, async (project) => {
+      const check = () => runNode([join(ROOT, 'src', 'cli.ts'), 'check'], { cwd: project.dir });
+      assert.match((await project.playwright()).stdout, /Incomplete: Only 1 test found, at least 5 expected/);
+      assert.deepEqual(project.run().options, { minTests: 5, reportUrl: 'https://report.test/{suite}' });
+      const result = await check();
+      assert.deepEqual([result.code, /Only 1 test found, at least 5 expected/.test(result.stdout)], [1, true]);
+
+      const shard = await project.playwright(['test', '--shard=1/2']);
+      assert.doesNotMatch(shard.stdout, /Incomplete/, 'one shard alone cannot be counted');
+      assert.equal(project.run().options?.minTests, 5);
     }));
 
   test('a flaky test.fail() is explained by the attempt that passed', () =>

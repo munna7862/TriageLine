@@ -4,7 +4,7 @@ import { type AnalyseSettings, DEFAULT_SETTINGS } from './core/analyse.ts';
 import { BUILT_IN_RULES } from './core/cause.ts';
 import type { KnownIssue } from './core/known.ts';
 import { compilePattern, type CustomRule, type Match } from './core/match.ts';
-import type { Cause } from './types.ts';
+import type { Cause, RunFile } from './types.ts';
 
 export const CONFIG_FILE = 'triageline.config.json';
 
@@ -22,6 +22,8 @@ export interface LoadedConfig {
   config: Config;
   /** One line for each problem, with the name of the key. */
   errors: string[];
+  /** The valid reporter options. */
+  options: Partial<Config>;
   /** False when the suite name is only the default. */
   hasSuite: boolean;
 }
@@ -41,10 +43,7 @@ type Reader<T> = (value: unknown) => T;
 const OPTION_READERS: { [K in 'suite' | 'reportUrl' | 'minTests' | 'storeValues' | 'pageClues']: Reader<Config[K]> } = {
   suite: readSuite,
   reportUrl: readReportUrl,
-  minTests: (value) => {
-    if (!Number.isInteger(value) || (value as number) < 0) throw new Error('must be a whole number, 0 or higher');
-    return value as number;
-  },
+  minTests: readCount,
   storeValues: readBoolean,
   pageClues: readBoolean,
 };
@@ -113,7 +112,7 @@ export function loadConfig({ file, required = false, options = {}, env = {} }: C
     config.pageClues = false;
     errors.push('Values and page clues are hidden until this is fixed');
   }
-  return { config, errors, hasSuite: [fromFile, fromEnv, fromOptions].some((source) => source.suite !== undefined) };
+  return { config, errors, options: fromOptions, hasSuite: [fromFile, fromEnv, fromOptions].some((source) => source.suite !== undefined) };
 }
 
 /** A problem deeper inside a value, for example at `rules[0].cause`. */
@@ -124,6 +123,8 @@ class ProblemAt extends Error {
     this.path = path + pathOf(cause);
   }
 }
+/** For messages: where the problem is, and what it is. */
+export const problemOf = (error: unknown) => `"${pathOf(error)}" ${messageOf(error)}`;
 const pathOf = (error: unknown) => (error instanceof ProblemAt ? error.path : '');
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -149,10 +150,34 @@ function readText(value: unknown): string {
   return value;
 }
 
+function readCount(value: unknown): number {
+  if (!Number.isInteger(value) || (value as number) < 0) throw new Error('must be a whole number, 0 or higher');
+  return value as number;
+}
+
+/** Checks the parts of a run file that become file names, links or numbers of shards. Throws the text of the problem. */
+export function checkRun({ run, options }: Partial<RunFile>): void {
+  const { suite, startedAt, ci, shard } = run!;
+  at('suite', () => readSuite(suite));
+  at('startedAt', () => {
+    if (typeof startedAt !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(startedAt) || Number.isNaN(Date.parse(startedAt))) throw new Error('must be a time like 2027-03-31T01:02:03.000Z');
+  });
+  if (ci) {
+    at('ci.runId', () => readId(ci.runId));
+    at('ci.attempt', () => readCount(ci.attempt));
+  }
+  if (shard) {
+    at('shard.current', () => readCount(shard.current));
+    at('shard.total', () => readCount(shard.total));
+  }
+  if (options?.minTests !== undefined) at('options.minTests', () => readCount(options.minTests));
+  if (options?.reportUrl !== undefined) at('options.reportUrl', () => readReportUrl(options.reportUrl));
+}
+
 /** It becomes a file name on the published pages. */
 export function readSuite(value: unknown): string {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9._-]{1,60}$/.test(value) || /^\.+$/.test(value)) {
-    throw new Error('must be 1 to 60 letters, digits, dots, hyphens or underscores');
+  if (typeof value !== 'string' || !/^[A-Za-z0-9._-]{1,60}$/.test(value) || /^(?:\.+|\.git)$/i.test(value)) {
+    throw new Error('must be 1 to 60 letters, digits, dots, hyphens or underscores, and not .git');
   }
   return value;
 }

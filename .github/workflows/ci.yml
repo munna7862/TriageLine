@@ -17,7 +17,8 @@ jobs:
       matrix:
         include:
           - { name: 'linux, newest playwright', os: ubuntu-latest, playwright: latest }
-          - { name: 'linux, playwright 1.56.0', os: ubuntu-latest, playwright: 1.56.0 }
+          # Playwright 1.56.0 has no browsers for a newer Ubuntu.
+          - { name: 'linux, playwright 1.56.0', os: ubuntu-24.04, playwright: 1.56.0 }
           - { name: windows, os: windows-latest, playwright: '' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -35,4 +36,6 @@ jobs:
         if: matrix.playwright != ''
         run: npm install --no-save --ignore-scripts --no-audit --no-fund @playwright/test@${{ matrix.playwright }}
       - run: npx --no-install playwright --version
+      # On Windows --with-deps only adds a media feature, which takes minutes and is not needed here.
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       - run: npm run verify

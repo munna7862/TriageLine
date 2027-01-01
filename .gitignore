@@ -5,3 +5,4 @@ playwright-report/
 triageline-results/
 *.tgz
 .env
+test/.tmp/

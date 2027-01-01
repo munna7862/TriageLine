@@ -8,12 +8,13 @@ Triageline is one npm package for Playwright Test. After a run it groups failure
 
 | Task | Command |
 |---|---|
+| Chromium for the browser tests, once | `npx playwright install chromium` |
 | Everything that must pass before a commit | `npm run verify` |
 | Unit tests | `npm test` |
 | Types | `npm run typecheck` |
 | Build `dist/` | `npm run build` |
-| Demo suite (placeholder until T1.5) | `npm run demo` |
-| Seeded failures against `expected.json` (placeholder until T1.5) | `npm run bench:tune` |
+| Demo suite: a shop where everything passes | `npm run demo` |
+| Seeded failures against `bench/tune/expected.json` | `npm run bench:tune` |
 | API fault set and blind set (Sprint 3) | `npm run bench:heldout`, `npm run bench:blind` |
 | Packed tarball in fresh projects (Sprint 3) | `npm run smoke` |
 
@@ -44,15 +45,17 @@ reporter ─ writes triageline-results/run.json (and report.html when not sharde
 
 ```text
 src/types.ts        shared types (plan section 6)
-src/config.ts       load and validate triageline.config.json
-src/core/*          rules: text, status, parse, cause, group, known, verdict, analyse, merge, history, clue, rerun
+src/config.ts       load and validate triageline.config.json and the reporter options
+src/environment.ts  CI variables, git and paths
+src/results.ts      files in triageline-results/
+src/core/*          rules: text, privacy, status, retry, parse, match, cause, group, known, verdict, analyse, merge, history, clue, rerun
 src/page/*          HTML pages as functions that return strings
 src/publish/git.ts  publish to a branch (plan section 8)
 src/playwright/*    evidence fixture and reporter
 src/cli.ts          report | merge | publish | check | init
 test/               unit tests with node:test, and test/samples/
 demo/               small shop app and a passing suite
-bench/              tune (seeds), heldout (API fault set), blind (Sprint 3)
+bench/              run.ts and score.ts; tune (seeds), heldout (API fault set), blind (Sprint 3)
 ```
 
 Files are added by the task that needs them, so some of these do not exist yet.

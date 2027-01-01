@@ -20,15 +20,15 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p bench/tune/tests",
     "build": "tsc -p tsconfig.build.json",
     "prepare": "npm run build",
-    "demo": "node scripts/placeholder.ts demo",
-    "bench:tune": "node scripts/placeholder.ts bench:tune",
+    "demo": "playwright test -c demo",
+    "bench:tune": "npm run build && node bench/run.ts tune",
     "bench:heldout": "node scripts/placeholder.ts bench:heldout",
     "bench:blind": "node scripts/placeholder.ts bench:blind",
     "smoke": "node scripts/placeholder.ts smoke",
-    "verify": "npm run typecheck && npm test && npm run build && npm run demo && npm run bench:tune"
+    "verify": "npm run typecheck && npm test && npm run demo && npm run bench:tune"
   },
   "peerDependencies": { "@playwright/test": ">=1.56.0" },
   "devDependencies": {

@@ -1,1 +1,1 @@
-Seeded failures and `expected.json` (docs/PLAN.md 9.1). Built in T1.5 and T1.8.
+Seeded failures used to develop the rules (docs/PLAN.md 9.1). `npm run bench:tune` runs them and compares the result with `expected.json`.

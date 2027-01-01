@@ -1,0 +1,7 @@
+{
+  // These files are CommonJS (see package.json), which the main settings do not allow.
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": { "verbatimModuleSyntax": false },
+  "include": ["."],
+  "exclude": []
+}

@@ -63,3 +63,29 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 **D28. Titles that hold hidden text are grouped by test id,** because two different titles can look the same after masking.
 
 **D29. More known limits, for the README in Sprint 3.** Text that was typed can be stored when its field is gone and the page repeats it in a heading or a name, such as "Results for …". When the repository root is a short folder such as `/app`, a web path such as `/app/home` in an error text loses that part. Paths of recorded calls are not changed.
+
+## Sprint 2
+
+**D30. A merged run has `shard: { current: 0, total: 4 }` (T2.1).** 0 stands for all shards. The page can then say "Shard 3 of 4 is missing", and a second merge that finds the result of the first one knows that it is no shard.
+
+**D31. The tests of a setup project count once.** They run in every shard with the same id. The merged run keeps the worst result: failed, interrupted, not run, blocked, flaky, passed, skipped. The same error outside the tests in several shards is also kept once.
+
+**D32. `publish` refuses a single shard** with exit code 2 and points to `merge`. Its page would say "passed" for a quarter of the tests.
+
+**D33. A known issue expires by the start of the run, not by today's date (T2.2).** A run that started on the last day stays known, also when the report is built again later. When one issue matches a whole group and an earlier one only a part, the whole group gets the first of the two, so it stays in one piece. The suffix `|<id>` is only added to a group that was split.
+
+**D34. Nothing on the published pages depends on today's date (T2.3).** The same data gives the same pages, so publishing twice changes nothing and two publishers build the same files. "The last 7 days" therefore end at the latest run, and the page names that day.
+
+**D35. What counts in the history.** A suite page is about the branch of the suite's latest run; its list shows all branches. Flaky shares and the pass rate use complete runs only. The time lost in 7 days also counts incomplete runs, because that time was spent. The time of a flaky test counts only the runs in which it was flaky. In the pass rate, flaky counts as passed.
+
+**D36. "Known issue not seen" needs proof.** The entry must have existed in all 5 runs, a test it covers must have run in each of them, and none of these may be flaky, because a first attempt may still have hit the problem.
+
+**D37. `publish` uses `init` and a filtered `fetch` instead of `clone` (T2.5).** The result is the same as in plan section 3: one commit, no file contents outside the folder. It makes the first publish and every retry the same steps. The address of the remote also goes through git's environment variables, so it is no argument of a command that Triageline starts.
+
+**D38. Only a push that lost a race is tried again.** A protected branch or a missing permission gives the same answer 10 times, so it stops at once and shows what the server said.
+
+**D39. Old runs of every suite are removed, with `--keep-days` of the suite that publishes.** So a suite that no longer exists disappears by itself. Publish all suites with the same value. The run that is being published is never removed.
+
+**D40. Data of another version is skipped and kept.** One line names the file. Its pages stay too. A data file whose name does not fit its content is treated the same way, because its content decides where pages are written.
+
+**D41. `TRIAGELINE_SUITE` also counts as a configured name for `publish`.** When there is a run file, its own name is used, unless `--suite` is given.

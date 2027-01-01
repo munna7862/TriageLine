@@ -5,8 +5,8 @@ What was done, and the command that proved it. Newest sprint last.
 | Sprint | State |
 |---|---|
 | 0 Setup | done and merged (`aeb9477`). Open for the owner: make the three `verify` checks required on `main` |
-| 1 Core | built and reviewed; waits for the owner to merge |
-| 2 Nightly view | not started |
+| 1 Core | done and merged (`338f7f5`) |
+| 2 Nightly view | in progress |
 | 3 Proof and release | not started |
 
 ## Sprint 0

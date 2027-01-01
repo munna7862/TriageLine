@@ -185,3 +185,13 @@ The same agent checked each round of fixes:
 | `397db57` | **PASS** | 7 minor: 3 fixed after it with tests, which no agent reviewed again, and 4 are limits |
 
 Known limits of hiding secrets: more than three words between the name and the colon of a step, `/password:x` right after a slash, `(/login) password: a/b` in an error text, and an object with three levels. In a pattern such as `/^Password:Show$/` the text after the label is hidden.
+
+### CI
+
+| Commit | linux, newest Playwright | linux, 1.56.0 | windows |
+|---|---|---|---|
+| `0468fd8` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53125793071) | pass | pass |
+| `ebed1b3` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53126489673) | pass | pass |
+| `c719560` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53127237465) | pass | pass |
+
+Both adoption pull requests use `c719560`. The checks of the last commit are on [pull request 3](https://github.com/munna7862/TriageLine/pull/3/checks).

@@ -39,3 +39,26 @@ jobs:
       # On Windows --with-deps only adds a media feature, which takes minutes and is not needed here.
       - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       - run: npm run verify
+
+  # Installs the packed package in new projects, with Playwright 1.56.0 and the newest version.
+  smoke:
+    name: package (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Playwright 1.56.0 has no browsers for a newer Ubuntu.
+          - { name: linux, os: ubuntu-24.04 }
+          - { name: windows, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run smoke

@@ -6,8 +6,8 @@ What was done, and the command that proved it. Newest sprint last.
 |---|---|
 | 0 Setup | done and merged (`aeb9477`). Open for the owner: make the three `verify` checks required on `main` |
 | 1 Core | done and merged (`338f7f5`) |
-| 2 Nightly view | done, waiting for the owner: [pull request 3](https://github.com/munna7862/TriageLine/pull/3) and the two adoption pull requests |
-| 3 Proof and release | not started |
+| 2 Nightly view | done and merged (`d6b0b67`), and used on `main` in both adoption repositories |
+| 3 Proof and release | built, in review |
 
 ## Sprint 0
 
@@ -195,3 +195,93 @@ Known limits of hiding secrets: more than three words between the name and the c
 | `c719560` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53127237465) | pass | pass |
 
 Both adoption pull requests use `c719560`. The checks of the last commit are on [pull request 3](https://github.com/munna7862/TriageLine/pull/3/checks).
+
+## Sprint 3
+
+### The real pages (rest of Sprint 2)
+
+After the merge, the first run on `main` in both repositories published its pages. Read from the `gh-pages` branches on 2027-01-01:
+
+| Repository | Suites | Tests | Run |
+|---|---|---|---|
+| automation-frameworks | Playwright, 4 shards merged | 245 passed, 1 skipped | [53129207567](https://github.com/munna7862/automation-frameworks/actions/runs/53129207567) |
+| buggy-books | api, ui | 55 passed each | [53129855463](https://github.com/munna7862/buggy-books/actions/runs/53129855463) |
+
+In automation-frameworks another workflow deployed to the same branch after that and left the folder `triage` alone. No password, token value or e-mail address is in the files.
+
+### T3.1 API fault score
+
+From a clean clone of `483e76f`, `npm ci`, then:
+
+```text
+$ npm run bench:heldout
+42 faults, 40 of them applicable, from 36 tests
+Precision: 100.0% (12 of 12 named causes are right)
+Coverage:  60.0% (12 of 20 failures got a name)
+```
+
+These are the numbers that plan section 9.2 expects.
+
+### T3.2 Blind score
+
+1. An agent without knowledge of Triageline wrote 24 failing tests in a folder that held only the shop and Playwright, with the text of Appendix C.
+2. A second new agent checked every label: 21 agreed, 2 wrong, 1 unclear. The author, not the builder, repaired those 3 tests: two faults had been made inside the test, and one expected order could not exist. The second agent then agreed with all 24.
+3. The set was committed unscored (`d245f09`), then connected (`7f0c486`).
+4. The first start of the scorer had no browser, because a failed download had removed it. Nearly every test then failed with "browser missing", so that output is no score and was not kept. The scorer now refuses such a run (`286d99e`). No rule and no test was changed: `git diff d6b0b67 286d99e -- src` is empty.
+
+```text
+$ npm run bench:tune
+Everything is as listed in expected.json. The commands of 3 groups ran exactly their tests.
+$ npm run bench:blind
+Precision: 100.0% (6 of 6 named causes are right)
+Coverage:  25.0% (6 of 24 failures got a name)
+```
+
+Three pairs of tests in this set share one cause but show different errors. Each of these tests is a group of its own.
+
+### T3.4 Package check
+
+```text
+$ npm run smoke
+triageline-0.1.0.tgz: 67 files
+ok  module, Playwright 1.56.0
+ok  commonjs, Playwright 1.56.0
+ok  module, Playwright latest (1.66.1)
+ok  commonjs, Playwright latest (1.66.1)
+Every project found exactly the 4 expected groups. 13 s
+```
+
+CI runs it on Linux and Windows.
+
+### T3.5 Overhead
+
+```text
+$ npm run overhead
+100 tests, 5 runs each way, 2 workers
+A test takes 73 ms without Triageline. It adds 3.0 ms (median), 3.9 ms (mean).
+The whole run takes 5.2 s without Triageline. It adds 0.40 s.
+```
+
+### T3.6 Release
+
+`npm publish --dry-run`: `triageline@0.1.0`, 67 files, 67.7 kB. For the owner, in a new clone of `main`:
+
+```bash
+git clone https://github.com/munna7862/TriageLine.git triageline-release && cd triageline-release
+npm ci
+npm login
+npm publish
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Then a GitHub release for the tag `v0.1.0` with the text of `CHANGELOG.md`. After that, both adoption repositories switch from the commit to `^0.1.0`.
+
+### Targets
+
+| | Target | Result | Command |
+|---|---|---|---|
+| M1 | at least 90% of the named causes right, on each set | blind set 6 of 6, API fault set 12 of 12 | `npm run bench:blind`, `npm run bench:heldout` |
+| M2 | share that got a name, no target | blind set 6 of 24, API fault set 12 of 20 | the same |
+| M3 | seeds grouped exactly as listed | all 35 | `npm run bench:tune` |
+| M4 | no spec files changed for the adoption | met. automation-frameworks: 8 files, buggy-books: 11, each with two or three lines in the README of the suite. buggy-books needed the same small change in four more workflows, because they install from the same lockfile | `git show --stat 4ac3261` and `git show --stat 54f6c22` there |
+| M5 | 0 runtime dependencies | 0 | `npm ls --omit=dev` |

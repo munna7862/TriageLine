@@ -59,7 +59,7 @@ const SECRETS: [RegExp, string][] = [
 /** A secret name in a sentence, with its colon. Steps are often named like this: Entering password: hunter2 */
 const SENTENCE = new RegExp(`(?<![\\w-])${SECRET_NAME}s?[ \\t]?[:\uff1a][ \\t]*`, 'gi');
 /** In the name of a step, a few words may come before the colon: Entering password for ann: hunter2 */
-const SENTENCE_IN_STEP = new RegExp(`(?<![\\w-])${SECRET_NAME}s?(?: [\\w-]+){0,3}[ \\t]?[:：](?!\\/\\/)[ \\t]*`, 'gi');
+const SENTENCE_IN_STEP = new RegExp(`(?<![\\w-])${SECRET_NAME}s?(?: [^\\s:]+){0,3}[ \\t]?[:：](?!\\/\\/)[ \\t]*`, 'gi');
 /** No secret: nothing, a value that is hidden already, the first line of an object or list, or a network error that a cause rule needs. */
 const NO_SECRET = /^(?:\s|$|\\*["'`]?\[hidden\]|[{[]\s*$|>>\s|net::ERR_[A-Z_]+(?![\w-])|E(?:CONN[A-Z]+|NOTFOUND|TIMEDOUT|AI_[A-Z]+)(?![\w-]))/;
 /** The name of a step explains nothing to the cause rules. */
@@ -71,10 +71,10 @@ const HOST = /(?:\/\/|\b(?:ECONN[A-Z]+|ENOTFOUND|ETIMEDOUT|EAI_[A-Z]+) )$/;
 /** A path or address up to the name: POST /v1/token:refresh */
 const PATH = /(?:^|[\s"'`(])(?:\w+:\/)?\/(?:\S*\/)?$/;
 /** The id of an element is no sentence. */
-const TEST_ID = /(?:getByTestId\(|\[data-[\w-]+[*^$|~]?=)\\*["'`]?[^"'`]*$/;
+const TEST_ID = /(?:getByTestId\(|\[data-[\w-]+[*^$|~]?=)\\*["'`]?[^"'`\])]*$/;
 /** An open text inside a selector or call, such as label:has-text("Your or contains(text(), "Your , or an open regular expression, such as getByText(/Your */
 const OPEN_TEXT = /[(=,]\s*(\\*["'`])[^"'`]*$/;
-const OPEN_PATTERN = /(?:\(|\b(?:name|hasText|hasNotText|description): )\/(?![/*])(?:[^/\\]|\\.)*$/;
+const OPEN_PATTERN = /(?:\(|\btext=|\b(?:name|hasText|hasNotText|description): )\/(?![/*])(?:[^/\\]|\\.)*$/;
 const CARD_NUMBER = /^\d[\d -]{9,}\d/;
 const OBJECT = new RegExp(`^${NESTED}`);
 
@@ -125,7 +125,7 @@ function hideInSentence(line: string, wholeRest: boolean): string {
     const inPattern = OPEN_PATTERN.test(before);
     // The colon ends a label: getByLabel('Password:')
     const ending = [inner, around && line[around.end], inPattern && '/'].find((end) => end && next.startsWith(end));
-    if (ending && !/^[\p{L}\p{N}]/u.test(next.slice(ending.length).replace(/^[a-z]{1,3}(?=\))/, ''))) continue;
+    if (ending && !/^[\p{L}\p{N}]/u.test(next.slice(ending.length).replace(ending === '/' ? /^[a-z]{1,3}(?=\)|\s|$)/ : '', ''))) continue;
     if (inPattern && /^(?:\\|\$\/)/.test(next)) continue;
 
     const ends = [inner && line.indexOf(inner, start), inPattern && line.indexOf('/', start)].filter((end): end is number => typeof end === 'number' && end > start);

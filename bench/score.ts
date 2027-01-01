@@ -87,8 +87,8 @@ export function score(tests: TestRecord[], truthOf: (test: TestRecord) => Cause)
   return result;
 }
 
-const percent = (part: number, whole: number) => (whole === 0 ? 'no cases' : `${((100 * part) / whole).toFixed(1)}%`);
-const CAUSES: Cause[] = ['product', 'environment', 'test-code', 'test-data', 'unknown'];
+export const percent = (part: number, whole: number) => (whole === 0 ? 'no cases' : `${((100 * part) / whole).toFixed(1)}%`);
+export const CAUSES: Cause[] = ['product', 'environment', 'test-code', 'test-data', 'unknown'];
 
 export function formatScore({ failures, named, right, wrong, table }: Score): string {
   const row = (cells: (string | number)[]) => cells.map((cell, index) => String(cell).padEnd(index === 0 ? 14 : 13)).join('').trimEnd();

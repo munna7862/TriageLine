@@ -25,7 +25,7 @@
     "prepare": "npm run build",
     "demo": "playwright test -c demo",
     "bench:tune": "npm run build && node bench/run.ts tune",
-    "bench:heldout": "node scripts/placeholder.ts bench:heldout",
+    "bench:heldout": "node bench/heldout/run.ts",
     "bench:blind": "node scripts/placeholder.ts bench:blind",
     "smoke": "node scripts/placeholder.ts smoke",
     "verify": "npm run typecheck && npm test && npm run demo && npm run bench:tune"

@@ -239,6 +239,10 @@ Coverage:  25.0% (6 of 24 failures got a name)
 
 Three pairs of tests in this set share one cause but show different errors. Each of these tests is a group of its own.
 
+### T3.3 README
+
+A new agent got only the README and the packed package, and no source code. It had a working report after the 5 steps, at the first try. It also used own fixtures, a config with a rule, a known issue, `redact` and `ignoreEndpoints`, every command, and the command that squashes the pages branch. It found 17 gaps, 3 of them major: what `redact` and `storeValues` do to rules, that old files are not cleaned, and where the suite name comes from. They are now in the README. `triageline <command> --help` and `triageline help` failed and now work. Not changed: when `redact` hides the part that differs, the report shows two equal values.
+
 ### T3.4 Package check
 
 ```text

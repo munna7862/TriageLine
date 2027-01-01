@@ -31,10 +31,12 @@ Needs Node 22.18 and `@playwright/test` 1.56, or newer.
    If you have your own fixtures, change only the file that exports them:
 
    ```ts
-   import { mergeTests } from '@playwright/test';
+   import { mergeTests, test as base } from '@playwright/test';
    import { test as triagelineTest } from 'triageline/playwright';
 
+   const yourTest = base.extend({ /* your fixtures, as before */ });
    export const test = mergeTests(yourTest, triagelineTest);
+   export { expect } from '@playwright/test';
    ```
 
 4. Add `triageline-results/` to `.gitignore`.
@@ -47,11 +49,15 @@ Each group shows the reason, what to check next, the evidence and a command that
 
 | Label | Named when |
 |---|---|
-| **Product** | an API call of the page, or a call of the test, answered 500 or another server error |
+| **Product** | an API call of the page answered 500 or another server error, or the error text of the test's own call says so, as with `toBeOK()` |
 | **Environment** | a call got 502, 503, 504 or no answer, the app could not be reached, or the browser is not installed |
 | **Test code** | a locator matches several elements, or the test uses a name that does not exist |
 | **Test data** | only one of your own rules says so, because wrong data and a wrong product look the same from a test |
 | **To investigate** | there is not enough evidence. "Possibly test code" is a hint and no named cause |
+
+**A failed call can be unrelated.** If your analytics answer 500 while a test fails for another reason, they get the blame. List such calls under `ignoreEndpoints`.
+
+The report also counts tests that are **blocked** (an earlier failure in the same serial block or hook stopped them), **did not run** (never started) or **interrupted** (still running when the run stopped).
 
 ## How often is it right?
 
@@ -64,7 +70,7 @@ So most failures in the blind set stay "To investigate". Both sets are small and
 
 ## History on GitHub Pages
 
-`triageline publish` adds a run to pages on a branch of your repository. They show which failures are new, which tests are often flaky and how much test time retries cost. Add a step after your tests:
+`triageline publish` adds a run to pages on a branch of your repository. They show which failures are new (after 3 complete runs), which tests are often flaky and how much test time retries cost. Add a step after your tests:
 
 ```yaml
 - if: always() && github.ref == 'refs/heads/main'
@@ -74,8 +80,8 @@ So most failures in the blind set stay "To investigate". Both sets are small and
 
 The job needs `permissions: { contents: write }`. Under Settings > Pages, choose "Deploy from a branch" and `gh-pages` once. The pages are then at `https://<owner>.github.io/<repository>/triage/`. If a job died before it wrote a result, the run is published as incomplete.
 
-- With shards, run `triageline merge <folder>` first. [examples](https://github.com/munna7862/TriageLine/tree/main/examples) has complete workflows with and without shards.
-- Only the folder `triage` is changed, and nothing is ever force-pushed.
+- With shards, put the `triageline-results` of each shard in its own folder, such as `shards/1` and `shards/2`, and run `npx triageline merge shards` first. The merged run is written to `triageline-results`. If a shard is missing, it is published as incomplete. [examples](https://github.com/munna7862/TriageLine/tree/main/examples) has complete workflows with and without shards.
+- Only the folder `triage` is changed. A branch that `publish` creates also gets an empty file `.nojekyll`. Nothing is ever force-pushed.
 - Runs older than 90 days are removed, for all suites. Change this with `--keep-days`, and use the same value for every suite.
 - Git keeps the history of the branch. If it gets too big, squash it while nothing is publishing:
 
@@ -99,6 +105,8 @@ Request and response bodies, headers, cookies, query strings, screenshots and so
 - `storeValues: false`: no expected and received values, and nothing else that can contain them
 - `pageClues: false`: nothing about the page
 
+Set these before the first run. A later change does not clean a `run.json` or pages that are already published: run the tests again, and delete the old files from the branch and its history. Hidden text is gone for everybody, so `rules` and `knownIssues` cannot match it either, and two values can look the same in the report.
+
 Triageline sends no data anywhere. Only `publish` uses the network, to push to your repository.
 
 ## Configuration
@@ -108,7 +116,7 @@ Everything is optional. Put `triageline.config.json` next to your Playwright con
 ```json
 {
   "suite": "nightly-ui",
-  "minTests": 200,
+  "minTests": 20,
   "ignoreEndpoints": ["/api/telemetry"],
   "redact": ["/ACCT-\\d+/"],
   "reportUrl": "https://example.github.io/report/{runNumber}/",
@@ -135,18 +143,20 @@ Everything is optional. Put `triageline.config.json` next to your Playwright con
 | Key | Meaning | Default |
 |---|---|---|
 | `suite` | name of the suite: letters, digits, `.`, `-` and `_` | `default` |
-| `minTests` | a run with fewer tests is incomplete, never passed | `0` |
+| `minTests` | a run with fewer tests is incomplete, never passed. Stay below the real number. It also applies when you run one file | `0` |
 | `storeValues` | `false` leaves out expected and received values | `true` |
 | `pageClues` | `false` stores nothing about the page | `true` |
 | `ignoreEndpoints` | calls that never explain a failure | none |
 | `redact` | more text to hide | none |
-| `reportUrl` | link to your Playwright report, with `{runId}`, `{runNumber}`, `{attempt}` or `{suite}` | none |
+| `reportUrl` | link to your Playwright report, with `{runId}`, `{runNumber}`, `{attempt}` or `{suite}`. There is no link when a value is missing, such as `{runNumber}` outside CI | none |
 | `rules` | your own causes, checked before the built-in ones: `product`, `environment`, `test-code`, `test-data` or `unknown` | none |
 | `knownIssues` | failures you already know. After the day in `expires` they count as new again | none |
 
 - A pattern is a part of the text, in upper or lower case. Between slashes it is a regular expression.
-- `match` takes `error`, `endpoint`, `file` and `title`. All that are given must match.
-- `suite`, `minTests`, `storeValues`, `pageClues` and `reportUrl` also work as reporter options, and so do `outputDir` and `configFile`. Reporter options win over the file. `TRIAGELINE_SUITE` sets the suite name.
+- `match` takes `error`, `endpoint`, `file` and `title`. At least one is needed, and all that are given must match.
+- A rule needs `id`, `match` and `cause`. `reason` and `nextStep` are optional. A known issue needs `id`, `title`, `match` and `expires`. `url` is optional.
+- `suite`, `minTests`, `storeValues`, `pageClues` and `reportUrl` also work as reporter options, and so do `outputDir` and `configFile`. Reporter options win over the file.
+- The name of the suite comes from the reporter option, then from the variable `TRIAGELINE_SUITE`, then from the file. `publish --suite` files the run under the name you give, so use the same one.
 
 ## Commands
 
@@ -155,16 +165,15 @@ Everything is optional. Put `triageline.config.json` next to your Playwright con
 | `triageline report` | builds the report again, for example after a change in the config |
 | `triageline merge <folder...>` | makes one run of several shards |
 | `triageline publish` | adds the run to the pages. `--dry-run` only shows what would change |
-| `triageline check` | exit code 1 when the run needs attention or is incomplete |
+| `triageline check` | exit code 0 when everything passed or only known issues failed, 1 when the run needs attention or is incomplete, 2 when the run or the config cannot be read |
 | `triageline init` | prints the setup steps |
 
 Start them with `npx`. `npx triageline --help` lists all options.
 
 ## Known limits
 
-- An API call that fails during a test can get the blame although it has nothing to do with the failure. List such calls under `ignoreEndpoints`.
 - A fault that the test makes itself, such as `page.route` with a 500, is named like a real one.
-- Only calls of the page are recorded. Calls with axios or the `request` fixture are not, although their error text can still decide.
+- Only calls of pages from the `page` and `context` fixtures are recorded. Not recorded: pages of a `browser.newContext()` in your test, `page.request`, the `request` fixture, and clients such as axios. Their error text can still decide.
 - Checked with Chromium on Linux and Windows. In Firefox and WebKit, network errors end up as "To investigate".
 - Two tests that fail for one reason but with different errors are two groups.
 - Text typed into an editable heading, or repeated by the page ("Results for …"), can be stored.

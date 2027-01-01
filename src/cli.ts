@@ -216,6 +216,10 @@ const TEXT_OPTION = { type: 'string' } as const;
 
 async function main(args: string[]): Promise<number> {
   const [command, ...rest] = args;
+  if (command === 'help' || args.includes('--help')) {
+    console.log(USAGE);
+    return 0;
+  }
   switch (command) {
     case 'report': {
       const { values } = parseArgs({ args: rest, options: { input: TEXT_OPTION, out: TEXT_OPTION, config: TEXT_OPTION } });
@@ -259,9 +263,6 @@ async function main(args: string[]): Promise<number> {
       return 0;
     case '--version':
       console.log(VERSION);
-      return 0;
-    case '--help':
-      console.log(USAGE);
       return 0;
     default:
       throw new InputError(`${command === undefined ? 'No command.' : `Unknown command "${command}".`}\n\n${USAGE}`);

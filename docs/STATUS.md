@@ -283,5 +283,5 @@ Then a GitHub release for the tag `v0.1.0` with the text of `CHANGELOG.md`. Afte
 | M1 | at least 90% of the named causes right, on each set | blind set 6 of 6, API fault set 12 of 12 | `npm run bench:blind`, `npm run bench:heldout` |
 | M2 | share that got a name, no target | blind set 6 of 24, API fault set 12 of 20 | the same |
 | M3 | seeds grouped exactly as listed | all 35 | `npm run bench:tune` |
-| M4 | no spec files changed for the adoption | met. automation-frameworks: 8 files, buggy-books: 11, each with two or three lines in the README of the suite. buggy-books needed the same small change in four more workflows, because they install from the same lockfile | `git show --stat 4ac3261` and `git show --stat 54f6c22` there |
+| M4 | no spec files changed for the adoption | met. automation-frameworks: 8 files, buggy-books: 11, each with two or three lines in the README of the suite. buggy-books also moved four more workflows from Node 20 to 22, because Triageline needs Node 22.18 | `git show --stat 4ac3261` and `git show --stat 54f6c22` there |
 | M5 | 0 runtime dependencies | 0 | `npm ls --omit=dev` |

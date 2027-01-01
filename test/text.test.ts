@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseError } from '../src/core/parse.ts';
-import { mask, maskLine, normaliseHeadline, normalisePath, stripAnsi } from '../src/core/text.ts';
+import { mask, maskLine, maskStep, normaliseHeadline, normalisePath, stripAnsi } from '../src/core/text.ts';
 
 const options = { root: '/home/ann/shop', home: '/home/ann', patterns: [/ACCT-\d+/g] };
 const hide = (text: string) => mask(text, options);
@@ -46,6 +46,17 @@ const MASKED: [name: string, input: string, output: string][] = [
   ['card number with spaces', 'Typing card number: 4111 1111 1111 1111 and CVV: 123', 'Typing card number: [hidden] and CVV: [hidden]'],
   ['password that is a word', 'Entering password: elephant', 'Entering password: [hidden]'],
   ['password with special characters', 'Entering password: [a(b){c},d;e', 'Entering password: [hidden]'],
+  ['password in quotes in a sentence', 'Entering password: "two words", then wait', 'Entering password: [hidden] then wait'],
+  ['password in single quotes or backticks', "password: 'hunter2' and pwd: `x y`", 'password: [hidden] and pwd: [hidden]'],
+  ['password right after the colon', 'Entering password:hunter2', 'Entering password:[hidden]'],
+  ['password in quotes right after the colon', "Entering password:'hunter2'", 'Entering password:[hidden]'],
+  ['password with a space before the colon', 'password : hunter2', 'password : [hidden]'],
+  ['password with a quote inside', 'password: hun"ter2', 'password: [hidden]'],
+  ['password in quotes with a quote inside', 'password: "hun"ter2"', 'password: [hidden]'],
+  ['password that starts like a network error', 'password: econnrefused1 and password: ECONNect and token: eai_x', 'password: [hidden] and password: [hidden] and token: [hidden]'],
+  ['password in an expected text', 'Received: "Your password: hunter2"', 'Received: "Your password: [hidden]"'],
+  ['quoted password in an expected text', 'Received: "Your password: \\"hunter2\\" ok"', 'Received: "Your password: [hidden] ok"'],
+  ['password after an apostrophe', "Don't show password: 'hunter2'", "Don't show password: [hidden]"],
   ['secret in a label', "getByLabel('API token: abc-1')", "getByLabel('API token: [hidden]')"],
   ['e-mail address', 'Hello ann.lee+x@mail.example.com!', 'Hello [email]!'],
   ['encoded e-mail address', '/users/ann%40example.com/orders', '/users/[email]/orders'],
@@ -84,9 +95,27 @@ test('mask leaves ordinary text alone', () => {
   for (const text of [
     "getByLabel('Password')", 'The token is missing', 'Expected: "$20"', '/home/annabel/x', 'https://x.test/home/ann',
     "locator('input[type=password]')", "getByLabel('Password:')", "getByRole('button', { name: 'API token:' })", "getByLabel('Name, password:').nth(1)", 'Expected: "Password:"',
+    "getByLabel('Password:').or(page.getByLabel('Name'))", "getByLabel('Password: ')", "locator('#password:visible')", "locator('input.password:not([disabled])')",
     'Could not get a token: ECONNREFUSED 127.0.0.1:4000', 'token: net::ERR_FAILED', 'Enter your password:',
     'http://x.test/@ann', 'http://[::1]:3000/a/@b', 'Is this ok? a=b', 'npm install @playwright/test', 'expect(received).toBe(expected)',
   ]) assert.equal(hide(text), text);
+});
+
+test('the name of a step hides the whole rest after a secret name', () => {
+  for (const [title, expected] of [
+    ['Entering password: correct horse battery', 'Entering password: [hidden]'],
+    ['Entering password:correct horse', 'Entering password:[hidden]'],
+    ['Entering password: "correct" horse', 'Entering password: [hidden]'],
+    ['password = correct horse', 'password = [hidden]'],
+    ['user: ann, password: a b, token: c d', 'user: ann, password: [hidden]'],
+    ["Fill getByLabel('Password:') of the form", "Fill getByLabel('Password:') of the form"],
+    ['Enter your password:', 'Enter your password:'],
+    ['Wait for token: ECONNREFUSED 127.0.0.1:1', 'Wait for token: ECONNREFUSED 127.0.0.1:1'],
+    ['Open the cart', 'Open the cart'],
+  ] as const) {
+    assert.equal(maskStep(title, options), expected);
+    assert.equal(maskStep(expected, options), expected, 'masking twice changes nothing');
+  }
 });
 
 test('masking works in every field of a parsed error', () => {
@@ -103,7 +132,7 @@ test('masking works in every field of a parsed error', () => {
 
 test('masking stays fast on long and awkward text', () => {
   const start = performance.now();
-  for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', '"token":"', "'token':", '\\"token\\":\\"', '\\', '\\"', 'token:', 'authorization:', '"token":[', '"token":{"a":[', '{ token: ', ', ', 'a://b:c', 'http://u:p/', 'Expected status code 500 ', 'a+', 'x\n', '1 | \n', 'strict mode violation: ', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
+  for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', '"token":"', "'token':", '\\"token\\":\\"', '\\', '\\"', 'token:', 'token: ', 'token:"', 'token: "', 'authorization:', '"token":[', '"token":{"a":[', '{ token: ', ', ', 'a://b:c', 'http://u:p/', 'Expected status code 500 ', 'a+', 'x\n', '1 | \n', 'strict mode violation: ', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
     parseError({ message: piece.repeat(Math.ceil(100_000 / piece.length)) }, null, options);
   }
   for (const word of ['word ', 'was ', 'expected ', 'not ', 'a']) parseError({ message: `${word.repeat(95_000 / word.length)} failed with status code 500 ECONNRESET` }, null, options);

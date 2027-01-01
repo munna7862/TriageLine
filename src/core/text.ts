@@ -53,10 +53,73 @@ const SECRETS: [RegExp, string][] = [
   // An object as Node prints it: { password: 'x' }. Not a label in a locator: getByLabel('Password:').
   [new RegExp(`(?<![\\w-])(?<=[{,]\\s{0,40})(${SECRET_NAME}:\\s+)(?:"[^"\\n]*"|'(?:[^'\\\\\\n]|\\\\.)*')`, 'gi'), `$1"${HIDDEN}"`],
   [new RegExp(`(?<![\\w-])(${SECRET_NAME}\\s?=\\s?)("[^"\\n]*"|'[^'\\n]*'|\\[hidden\\]|[^\\s&;,"'<>)\\]]+)`, 'gi'), `$1${HIDDEN}`],
-  // In a sentence, as steps are often named: Entering password: hunter2. A network error after the colon is no secret.
-  [new RegExp(`(?<![\\w-])(${SECRET_NAME}:[ \\t]+)(?!net::ERR_|E(?:CONN|NOTFOUND|TIMEDOUT|AI_)|\\[hidden\\]|[{[](?:["'\\s]|$))(?:\\d[\\d -]{9,}\\d|[^\\s"'\`]+)`, 'gi'), `$1${HIDDEN}`],
   [/(?<![\p{L}\p{N}._+-])[\p{L}\p{N}._+-]+(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, '[email]'],
 ];
+
+/** A secret name in a sentence, with its colon. Steps are often named like this: Entering password: hunter2 */
+const SENTENCE = new RegExp(`(?<![\\w-])${SECRET_NAME}[ \\t]?:[ \\t]*`, 'gi');
+/** No secret: nothing, a value that is hidden already, the start of an object or list, or a network error that a cause rule needs. */
+const NO_SECRET = /^(?:\s|$|\\*["'`]?\[hidden\]|[{[](?:["'\s]|$)|net::ERR_|E(?:CONN[A-Z]+|NOTFOUND|TIMEDOUT|AI_[A-Z]+)(?![\w-]))/;
+/** #password:visible is a selector. */
+const PSEUDO_CLASS = /^(?:visible|hidden|hover|active|focus(?:-\w+)*|checked|disabled|enabled|empty|required|optional|valid|invalid|read-only|root|(?:first|last|only|nth)-[a-z-]+|(?:not|is|has|where|has-text|text|text-is|nth-[a-z-]+)\()/;
+const CARD_NUMBER = /^\d[\d -]{9,}\d/;
+
+/** The quotes of a line, read once from left to right. Ask only for growing positions. */
+function quotesOf(line: string): (position: number) => { quote: string; end: number } | null {
+  let at = 0;
+  let open: { quote: string; end: number } | null = null;
+  return (position) => {
+    if (open && open.end >= position) return open;
+    for (open = null; at < position; at++) {
+      const char = line[at]!;
+      if (char === '\\') at++;
+      // An apostrophe inside a word opens nothing.
+      else if ((char === '"' || char === "'" || char === '`') && !/[\p{L}\p{N}]/u.test(line[at - 1] ?? '')) {
+        let end = at + 1;
+        while (end < line.length && line[end] !== char) end += line[end] === '\\' ? 2 : 1;
+        end = Math.min(end, line.length);
+        at = end;
+        if (end >= position) {
+          at++;
+          open = { quote: char, end };
+          return open;
+        }
+      }
+    }
+    return null;
+  };
+}
+
+/** Hides what follows a secret name in a sentence: one word or one quoted text, or the whole rest in the name of a step. */
+function hideInSentence(line: string, wholeRest: boolean): string {
+  const quoteAt = quotesOf(line);
+  let result = '';
+  let done = 0;
+  for (const match of line.matchAll(SENTENCE)) {
+    const start = match.index + match[0].length;
+    if (match.index < done) continue;
+    const next = line.slice(start, start + 40);
+    if (NO_SECRET.test(next) || (/[#.]/.test(line[match.index - 1] ?? '') && PSEUDO_CLASS.test(next))) continue;
+    const around = quoteAt(match.index);
+    // The colon ends a label: getByLabel('Password:')
+    if (around && around.end <= start) continue;
+    const limit = around?.end ?? line.length;
+    const own = /^\\*["'`]/.exec(next)?.[0];
+    let end = start;
+    if (own) {
+      const closing = line.indexOf(own, start + own.length);
+      end = closing === -1 || closing >= limit ? limit : closing + own.length;
+    } else {
+      end += CARD_NUMBER.exec(next)?.[0].length ?? 0;
+    }
+    // After a quote comes the rest of the word, because the value itself may hold a quote.
+    while (end < limit && !/\s/.test(line[end]!)) end++;
+    if (wholeRest) end = line.length;
+    result += line.slice(done, start) + HIDDEN;
+    done = end;
+  }
+  return result + line.slice(done);
+}
 
 /** `user:password@` of a URL. With a slash in the password, `host:3000/a@b` looks the same, so a port is no password. */
 const LOGIN = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)(?:[^\s/?#'"`<>]+@|[^\s/?#@:[\]'"`<>]*:(?!\d+[/?#])[^\s'"`<>]{1,200}?@)/gi;
@@ -84,6 +147,8 @@ export function mask(text: string, options: MaskOptions): string {
   const home = folderPattern(options.home);
   if (home) result = result.replace(new RegExp(home.source + REST_OF_PATH, home.flags), (_, rest: string) => `~${forward(rest)}`);
   for (const [pattern, replacement] of SECRETS) result = result.replace(pattern, replacement);
+  // Most texts have no secret name with a colon, and need no look at every line.
+  if (result.search(SENTENCE) !== -1) result = result.split('\n').map((line) => hideInSentence(line, false)).join('\n');
   for (const pattern of options.patterns) result = result.replace(pattern, HIDDEN);
   return result;
 }
@@ -91,6 +156,14 @@ export function mask(text: string, options: MaskOptions): string {
 /** One stored line: masked, without colours, and cut. */
 export function maskLine(text: string, options: MaskOptions, max = 200): string {
   return truncate(mask(stripAnsi(text), options).replace(/\s+/g, ' ').trim(), max);
+}
+
+const AFTER_EQUALS = new RegExp(`(?<![\\w-])(${SECRET_NAME}[ \\t]?=[ \\t]?)(?=\\S).+`, 'i');
+
+/** The name of a test.step. It is free text, so everything after a secret name is hidden: password: correct horse battery */
+export function maskStep(title: string, options: MaskOptions): string {
+  const line = stripAnsi(title).replace(/\s+/g, ' ').trim();
+  return maskLine(hideInSentence(line, true).replace(AFTER_EQUALS, `$1${HIDDEN}`), options);
 }
 
 /** Replaces the parts of a headline that change from run to run, for grouping (7.4). */

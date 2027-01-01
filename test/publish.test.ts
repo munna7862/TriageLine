@@ -270,7 +270,7 @@ describe('publish', { concurrency: 4 }, () => {
     assert.deepEqual(results.map((result) => result.code), [0, 1, 1], results[0]!.stderr);
     assert.deepEqual(site.branches(), ['gh-pages']);
     const log = readFileSync(trace, 'utf8');
-    assert.match(log, /"argv":\["git","push"/);
+    assert.match(log, /"argv":\["git(\.exe)?","push"/);
     const base64 = Buffer.from(`x-access-token:${token}`).toString('base64');
     for (const text of [JSON.stringify(results), log.split('\n').filter((line) => !line.includes('localhost:9')).join('\n'), JSON.stringify(site.files())]) {
       assert.ok(!text.includes(token) && !text.includes(base64));

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve, sep } from 'node:path';
 import { checkRun } from '../config.ts';
 import { runKey } from '../core/history.ts';
+import { compilePattern } from '../core/match.ts';
 import { buildSite } from '../page/site.ts';
 import type { AnalysedRun } from '../types.ts';
 
@@ -38,6 +39,7 @@ export function updateSite(folder: string, run: AnalysedRun, { keepDays, now, to
     kept.set(suite, (kept.get(suite) ?? new Set()).add(key));
     const found = readData(path, suite, key, tool);
     if (found) runs.push(found);
+    else if (isNew) throw new Error('This run cannot be shown, so nothing was pushed. Its run file is damaged or was changed.');
     else onSkipped(`data/runs/${suite}/${key}.json`);
   }
 
@@ -53,7 +55,8 @@ export function updateSite(folder: string, run: AnalysedRun, { keepDays, now, to
 /** Without data, a page with one of our names was made by somebody else. It would be overwritten. */
 function refuseForeignPages(folder: string): void {
   if (existsSync(join(folder, 'data', 'runs'))) return;
-  const page = [...list(folder).filter((name) => name === 'index.html'), ...list(join(folder, 'suites')).filter((name) => name.endsWith('.html')).map((name) => `suites/${name}`)][0];
+  const page = [...list(folder).filter((name) => name === 'index.html'), ...list(join(folder, 'suites')).filter((name) => name.endsWith('.html')).map((name) => `suites/${name}`)]
+    .find((name) => !readFileSync(join(folder, name), 'utf8').includes('Made by Triageline'));
   if (page) throw new Error(`Nothing was pushed: the folder on the branch already has a page that Triageline did not make: ${page}. Choose another folder with --dir.`);
 }
 
@@ -63,6 +66,7 @@ function readData(path: string, suite: string, key: string, tool: string): Analy
     const run = JSON.parse(readFileSync(path, 'utf8')) as AnalysedRun;
     if (run.schemaVersion !== 1 || run.run.suite !== suite || runKey(run.run) !== key) return null;
     checkRun({ run: run.run });
+    for (const { file, testTitle } of run.knownIssues) for (const text of [file, testTitle]) if (text !== null) compilePattern(text);
     // One damaged file must not stop the pages of all others.
     buildSite([run], tool);
     return run;

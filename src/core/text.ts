@@ -57,12 +57,20 @@ const SECRETS: [RegExp, string][] = [
 ];
 
 /** A secret name in a sentence, with its colon. Steps are often named like this: Entering password: hunter2 */
-const SENTENCE = new RegExp(`(?<![\\w-])${SECRET_NAME}[ \\t]?:[ \\t]*`, 'gi');
-/** No secret: nothing, a value that is hidden already, the start of an object or list, or a network error that a cause rule needs. */
-const NO_SECRET = /^(?:\s|$|\\*["'`]?\[hidden\]|[{[](?:["'\s]|$)|net::ERR_|E(?:CONN[A-Z]+|NOTFOUND|TIMEDOUT|AI_[A-Z]+)(?![\w-]))/;
-/** #password:visible is a selector. */
-const PSEUDO_CLASS = /^(?:visible|hidden|hover|active|focus(?:-\w+)*|checked|disabled|enabled|empty|required|optional|valid|invalid|read-only|root|(?:first|last|only|nth)-[a-z-]+|(?:not|is|has|where|has-text|text|text-is|nth-[a-z-]+)\()/;
+const SENTENCE = new RegExp(`(?<![\\w-])${SECRET_NAME}s?[ \\t]?[:\uff1a][ \\t]*`, 'gi');
+/** No secret: nothing, a value that is hidden already, the first line of an object or list, or a network error that a cause rule needs. */
+const NO_SECRET = /^(?:\s|$|\\*["'`]?\[hidden\]|[{[]\s*$|net::ERR_[A-Z_]+(?![\w-])|E(?:CONN[A-Z]+|NOTFOUND|TIMEDOUT|AI_[A-Z]+)(?![\w-]))/;
+/** The name of a step explains nothing to the cause rules. */
+const NO_SECRET_IN_STEP = /^(?:$|\[hidden\]$)/;
+/** my-token:visible and #password::before are selectors. */
+const PSEUDO_CLASS = /^(?::[a-z]|(?:visible|hidden|hover|active|focus(?:-\w+)*|checked|disabled|enabled|empty|required|optional|valid|invalid|read-only|root|(?:first|last|only)-[a-z-]+)(?![\w-])|(?:not|is|has|where|has-text|text|text-is|nth-[a-z-]+)\()/;
+/** A name right before the colon that is a host with a port. */
+const HOST = /(?:\/\/|\bE[A-Z]{4,} )$/;
+/** An open text inside a selector or call, such as label:has-text("Your , or an open regular expression, such as getByText(/Your */
+const OPEN_TEXT = /[(=]\s*(\\*["'`])[^"'`]*$/;
+const OPEN_PATTERN = /(?:\(|: )\/(?![/*])(?:[^/\\]|\\.)*$/;
 const CARD_NUMBER = /^\d[\d -]{9,}\d/;
+const OBJECT = new RegExp(`^${NESTED}`);
 
 /** The quotes of a line, read once from left to right. Ask only for growing positions. */
 function quotesOf(line: string): (position: number) => { quote: string; end: number } | null {
@@ -90,25 +98,37 @@ function quotesOf(line: string): (position: number) => { quote: string; end: num
   };
 }
 
-/** Hides what follows a secret name in a sentence: one word or one quoted text, or the whole rest in the name of a step. */
+/** Hides what follows a secret name in a sentence: one word, one quoted text or one object, or the whole rest in the name of a step. */
 function hideInSentence(line: string, wholeRest: boolean): string {
   const quoteAt = quotesOf(line);
   let result = '';
   let done = 0;
   for (const match of line.matchAll(SENTENCE)) {
-    const start = match.index + match[0].length;
     if (match.index < done) continue;
+    const start = match.index + match[0].length;
     const next = line.slice(start, start + 40);
-    if (NO_SECRET.test(next) || (/[#.]/.test(line[match.index - 1] ?? '') && PSEUDO_CLASS.test(next))) continue;
+    const before = line.slice(Math.max(0, match.index - 200), match.index);
+    if (wholeRest && start + next.length === line.length ? NO_SECRET_IN_STEP.test(next) : !wholeRest && NO_SECRET.test(next)) continue;
+    // Without a space, the colon may belong to a selector, a path or an address.
+    if (/[:\uff1a]$/.test(match[0]) && ((!wholeRest || /[#.]$/.test(before)) && PSEUDO_CLASS.test(next) || /[^/]\/$/.test(before) || (/^\d{1,5}(?!\w)/.test(next) && HOST.test(before)))) continue;
+
     const around = quoteAt(match.index);
+    const inner = OPEN_TEXT.exec(before)?.[1];
+    const inPattern = OPEN_PATTERN.test(before);
     // The colon ends a label: getByLabel('Password:')
-    if (around && around.end <= start) continue;
-    const limit = around?.end ?? line.length;
+    const ending = [inner, around && line[around.end], inPattern && '/'].find((end) => end && next.startsWith(end));
+    if (ending && !/^[\p{L}\p{N}]/u.test(next.slice(ending.length).replace(/^[a-z]{1,3}(?=\))/, ''))) continue;
+    if (inPattern && next.startsWith('\\')) continue;
+
+    const ends = [inner && line.indexOf(inner, start), inPattern && line.indexOf('/', start)].filter((end): end is number => typeof end === 'number' && end > start);
+    const limit = Math.min(around?.end ?? line.length, ...ends);
     const own = /^\\*["'`]/.exec(next)?.[0];
     let end = start;
     if (own) {
       const closing = line.indexOf(own, start + own.length);
       end = closing === -1 || closing >= limit ? limit : closing + own.length;
+    } else if (/^[{[]/.test(next)) {
+      end += OBJECT.exec(line.slice(start, start + 2000))?.[0].length ?? 0;
     } else {
       end += CARD_NUMBER.exec(next)?.[0].length ?? 0;
     }

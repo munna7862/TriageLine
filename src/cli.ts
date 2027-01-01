@@ -174,6 +174,8 @@ async function publish(options: PublishOptions): Promise<number> {
   const remote = options.remote === undefined ? originUrl(process.cwd()) : existsSync(options.remote) ? resolve(options.remote) : options.remote;
   if (!remote) throw new InputError('There is no git remote "origin" here. Name the repository with --remote.');
   if (remote.startsWith('-')) throw new InputError(`--remote: "${remote}" is not an address.`);
+  // Git would print such an address, with the password in it.
+  if (/^https?:/i.test(remote) && !URL.canParse(remote)) throw new InputError('--remote is not a valid address. Special characters in a password must be encoded, for example / as %2F.');
   let suite: string | null = null;
   try {
     if (options.suite !== undefined) suite = readSuite(options.suite);

@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, 
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { analyse } from '../src/core/analyse.ts';
 import { runKey } from '../src/core/history.ts';
 import { gitEnvironment, hideSecrets, publishFolder } from '../src/publish/git.ts';
 import type { AnalysedRun, RunFile, RunInfo, TestRecord } from '../src/types.ts';
@@ -132,6 +133,23 @@ describe('publish', { concurrency: 4 }, () => {
     site.seed({ 'triage/suites/mine.html': 'mine', 'triage/data/runs/x/readme.txt': 'x' }, 'three');
     await site.publishes(aRun(), ['--branch', 'three']);
     assert.equal(site.read('triage/suites/mine.html', 'three'), 'mine');
+  }));
+
+  test('pages of Triageline without their data are built again', () => withSite('restart', async (site) => {
+    await site.publishes(aRun());
+    const page = site.read('triage/index.html');
+    site.seed({ 'triage/index.html': page }, 'again');
+    await site.publishes(aRun(), ['--branch', 'again']);
+    assert.ok(Object.keys(site.files('again')).length > 2);
+  }));
+
+  test('a run that cannot be shown is not published', () => withSite('broken-run', async (site) => {
+    const broken = cart();
+    delete (broken.failure as Partial<NonNullable<TestRecord['failure']>>).steps;
+    site.write(aRun({}, [broken]));
+    const result = await site.publish();
+    assert.equal(result.code, 2, result.stdout);
+    assert.deepEqual(site.branches(), []);
   }));
 
   test('a run file with a wrong suite, time or CI run is refused', () => withSite('crafted', async (site) => {
@@ -302,13 +320,17 @@ describe('publish', { concurrency: 4 }, () => {
   test('data of another version is skipped and kept, with its pages', () => withSite('version', async (site) => {
     const key = '20990101T000000Z-1-1';
     site.seed({ [`triage/data/runs/new/${key}.json`]: '{ "schemaVersion": 2 }', [`triage/runs/new/${key}.html`]: 'page', 'triage/suites/new.html': 'suite', 'triage/data/runs/new/readme.txt': 'x',
-      [`triage/data/runs/new/${key.replace('-1-1', '-2-1')}.json`]: '{ "schemaVersion": 1, "run": { "suite": "new" }, "tests": [], "groups": [] }', [`triage/data/runs/new/${key.replace('-1-1', '-3-1')}.json`]: JSON.stringify({ ...aRun({ suite: 'new', startedAt: '2099-01-01T00:00:00.000Z', ci: { runId: '3', attempt: 1, runNumber: 1, workflow: 'w', url: 'u' } }), groups: [] }) });
+      [`triage/data/runs/new/${key.replace('-1-1', '-2-1')}.json`]: '{ "schemaVersion": 1, "run": { "suite": "new" }, "tests": [], "groups": [] }', [`triage/data/runs/new/${key.replace('-1-1', '-3-1')}.json`]: JSON.stringify({ ...aRun({ suite: 'new', startedAt: '2099-01-01T00:00:00.000Z', ci: { runId: '3', attempt: 1, runNumber: 1, workflow: 'w', url: 'u' } }), groups: [] }),
+      ...Object.fromEntries([['4', undefined], ['5', [{ id: 'K', title: 'K', url: null, file: '/(/', testTitle: null, expires: '2999-01-01' }]]].map(([id, knownIssues]) => {
+        const data = analyse(aRun({ suite: 'new', startedAt: '2099-01-01T00:00:00.000Z', ci: { runId: id as string, attempt: 1, runNumber: 1, workflow: 'w', url: 'u' } }));
+        return [`triage/data/runs/new/${key.replace('-1-1', `-${id as string}-1`)}.json`, JSON.stringify({ ...data, knownIssues })];
+      })) });
     const before = site.files();
     const name = site.write(aRun());
     const result = await site.publish(['--input', name]);
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stderr, /data\/runs\/new\/20990101T000000Z-1-1\.json .*skipped/);
-    assert.equal(result.stderr.match(/It was skipped/g)?.length, 3, 'also data of this version that is damaged');
+    assert.equal(result.stderr.match(/It was skipped/g)?.length, 5, 'also data of this version that is damaged');
     for (const [path, id] of Object.entries(before)) assert.equal(site.files()[path], id, path);
   }));
 
@@ -323,9 +345,10 @@ describe('publish', { concurrency: 4 }, () => {
   test('wrong options exit 2 before git is used', () => withSite('options', async (site) => {
     site.write(aRun());
     for (const args of [['--dir', '../x'], ['--dir', 'a/../../x'], ['--dir', ''], ['--dir', '.'], ['--dir', '/x'], ['--dir', 'C:\\x'], ['--dir', '.git'], ['--dir', 'a/.GIT/b'], ['--dir', '-x'],
-      ['--suite', 'a/b'], ['--suite', '..'], ['--keep-days', '0'], ['--keep-days', 'x'], ['--branch', '--force'], ['--branch', 'a..b'], ['--remote', '--upload-pack=x']]) {
+      ['--suite', 'a/b'], ['--suite', '..'], ['--keep-days', '0'], ['--keep-days', 'x'], ['--branch', '--force'], ['--branch', 'a..b'], ['--remote', '--upload-pack=x'], ['--remote', 'https://ann:sec/retpw@127.0.0.1:9/r.git']]) {
       const result = await site.publish(args.map((arg, index) => (index === 0 ? `${arg}=${args[1]}` : '')).filter(Boolean));
       assert.equal(result.code, 2, `${args.join(' ')}: ${result.stdout}${result.stderr}`);
+      assert.doesNotMatch(result.stderr, /retpw/);
     }
     site.write({ schemaVersion: 2 } as unknown as RunFile);
     assert.equal((await site.publish()).code, 2);

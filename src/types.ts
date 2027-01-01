@@ -82,6 +82,7 @@ export interface RunInfo {
   durationMs: number;
   playwrightVersion: string | null;   // null when no results were produced
   runnerStatus: 'passed' | 'failed' | 'timedout' | 'interrupted' | 'missing';
+  /** current is 0 in a merged run: all shards. */
   shard: { current: number; total: number } | null;
   missingShards: number[];
   ci: { runId: string; attempt: number; runNumber: number; workflow: string; url: string } | null;
@@ -98,6 +99,8 @@ export interface RunFile {
   tool: string;              // package version
   run: RunInfo;
   globalErrors: string[];    // masked
+  /** Reporter options that decide about the result. The commands cannot read playwright.config.ts. */
+  options?: { minTests?: number; reportUrl?: string };
   tests: TestRecord[];
 }
 

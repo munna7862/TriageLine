@@ -50,7 +50,7 @@ src/environment.ts  CI variables, git and paths
 src/results.ts      files in triageline-results/
 src/core/*          rules: text, privacy, status, retry, parse, match, cause, group, known, verdict, analyse, merge, history, clue, rerun
 src/page/*          HTML pages as functions that return strings
-src/publish/git.ts  publish to a branch (plan section 8)
+src/publish/*       site.ts rebuilds the pages from data/runs, git.ts pushes them (plan section 8)
 src/playwright/*    evidence fixture and reporter
 src/cli.ts          report | merge | publish | check | init
 test/               unit tests with node:test, and test/samples/

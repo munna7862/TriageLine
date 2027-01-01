@@ -4,7 +4,7 @@ import { analyse, type AnalyseSettings, DEFAULT_SETTINGS } from '../src/core/ana
 import { normaliseLocator } from '../src/core/group.ts';
 import { compilePattern } from '../src/core/match.ts';
 import type { FailedAttempt, Location, RunFile, RunInfo, TestRecord, TestStatus } from '../src/types.ts';
-import { attempt, call, record, TEXT } from './helpers/build.ts';
+import { attempt, call, record, runFile, TEXT } from './helpers/build.ts';
 
 const INFO: RunInfo = {
   suite: 'default', startedAt: '2027-01-01T00:00:00.000Z', durationMs: 1, playwrightVersion: '1.66.1', runnerStatus: 'failed', shard: null,
@@ -136,4 +136,16 @@ test('the report address is filled in, or left out when a value is missing', () 
 
 test('grouping: titles that differ only in a hidden part stay apart', () => {
   for (const title of ['login [email]', 'login [hidden]']) assert.equal(groups([TEXT.value(), {}, { title }], [TEXT.value(), {}, { title }]), 2);
+});
+
+test('two elements next to the same label with a secret name stay two groups', () => {
+  for (const [first, second] of [
+    [`locator('label:has-text("Password:") + input')`, `locator('label:has-text("Password:") ~ button.show')`],
+    [`locator('//label[contains(text(),"Password:")]/following::input')`, `locator('//label[contains(text(),"Password:")]/following::button')`],
+    ["getByTestId('token:row')", "getByTestId('token:revoke')"],
+    ["getByText(/Password:/).locator('input')", "getByText(/Password:/).locator('button')"],
+  ]) {
+    const run = analyse(runFile([first, second].map((locator) => record({ failure: attempt(TEXT.missing(locator)) }))));
+    assert.deepEqual(run.groups.map((group) => group.title).sort(), [`click ${first}`, `click ${second}`].sort());
+  }
 });

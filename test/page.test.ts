@@ -13,6 +13,7 @@ import { codeBlock, codeSpan, escapeMarkdown, groupMarkdown, summaryMarkdown } f
 import { runPage } from '../src/page/run-page.ts';
 import type { RunFile, RunInfo, TestRecord } from '../src/types.ts';
 import { attempt, call, record, TEXT } from './helpers/build.ts';
+import { LOW_CONTRAST } from './helpers/contrast.ts';
 import { ROOT } from './helpers/project.ts';
 
 const EVIL = '<img src=x onerror=alert(1)>';
@@ -110,19 +111,7 @@ test('no sideways scroll at 360 px, and text has enough contrast in both themes'
       await page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })");
       const width = await page.evaluate('document.documentElement.scrollWidth');
       assert.ok(Number(width) <= 360, `${width} px wide`);
-      const low = await page.evaluate(`(() => {
-        const parts = (color) => color.match(/[\\d.]+/g).map(Number);
-        const light = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-        const background = (node) => { for (; node; node = node.parentElement) { const color = parts(getComputedStyle(node).backgroundColor); if (color.length === 3 || color[3] === 1) return color; } };
-        const found = [];
-        for (const node of document.querySelectorAll('main *, footer')) {
-          if (![...node.childNodes].some((child) => child.nodeType === 3 && child.data.trim())) continue;
-          const [a, b] = [light(parts(getComputedStyle(node).color)), light(background(node))].sort((x, y) => y - x);
-          const contrast = (a + 0.05) / (b + 0.05);
-          if (contrast < 4.5) found.push(node.className + ' ' + node.tagName + ' ' + contrast.toFixed(2));
-        }
-        return found;
-      })()`);
+      const low = await page.evaluate(LOW_CONTRAST);
       assert.deepEqual(low, []);
     });
   }

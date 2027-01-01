@@ -5,8 +5,8 @@ What was done, and the command that proved it. Newest sprint last.
 | Sprint | State |
 |---|---|
 | 0 Setup | done and merged (`aeb9477`). Open for the owner: make the three `verify` checks required on `main` |
-| 1 Core | built and reviewed; waits for the owner to merge |
-| 2 Nightly view | not started |
+| 1 Core | done and merged (`338f7f5`) |
+| 2 Nightly view | done, waiting for the owner: [pull request 3](https://github.com/munna7862/TriageLine/pull/3) and the two adoption pull requests |
 | 3 Proof and release | not started |
 
 ## Sprint 0
@@ -129,3 +129,69 @@ The third look, at `105abab`: **PASS**, no blocker, no major, 3 minor. All three
 | `105abab` | pass | pass | pass |
 
 The checks of the last commit are on [pull request 2](https://github.com/munna7862/TriageLine/pull/2/checks).
+
+## Sprint 2
+
+| Task | Proof |
+|---|---|
+| T2.1 Merge | `test/merge.test.ts`, also with two real shards |
+| T2.2 Known issues | `test/known.test.ts`, `test/config.test.ts` |
+| T2.3 History and pages | `test/history.test.ts`, `test/site.test.ts` in a browser |
+| T2.4 Missing results | `test/publish.test.ts`: no run file, and the commands of the sharded example |
+| T2.5 Publish | `test/publish.test.ts` against real local repositories: 20 rounds of two publishers at once, other files on the branch, the token in no argument |
+| T2.6 Adoption | [automation-frameworks, pull request 195](https://github.com/munna7862/automation-frameworks/pull/195) and [buggy-books, pull request 122](https://github.com/munna7862/buggy-books/pull/122) |
+
+```text
+$ npm run verify
+# tests 380
+# pass 380
+# fail 0
+  9 passed (1.6s)
+Precision: 100.0% (10 of 10 named causes are right)
+Coverage:  29.4% (10 of 34 failures got a name)
+Everything is as listed in expected.json. The commands of 3 groups ran exactly their tests.
+```
+
+### Proof in the two repositories
+
+Two faults were added on a temporary branch of each repository: a button with a wrong name in a page object, and an API that is stopped during the run. The workflows of the repositories ran on GitHub and published to a temporary branch with the token of the job.
+
+| Repository | Run | Groups of the two faults |
+|---|---|---|
+| automation-frameworks, 2 shards merged | [53124252988](https://github.com/munna7862/automation-frameworks/actions/runs/53124252988) | Environment: `connect ECONNREFUSED ::1:4000` and `GET /socket.io got no answer`. To investigate, possibly test code: `Proceed to Payment`, with the hint that the page has "Proceed to Checkout" |
+| buggy-books, suites `api` and `ui` | [53124255676](https://github.com/munna7862/buggy-books/actions/runs/53124255676) | Environment: `GET /api/test/config got no answer`. To investigate, possibly test code: the same button with the same hint |
+
+No group mixed the two faults, and no password was in the published files. In automation-frameworks the stopped API is two groups, because one test failed in its own request and the other in the page. Publishing to the real pages can only be seen after the pull requests are merged.
+
+### Review
+
+An independent agent reviewed `338f7f5..998b5bc` in its own clone: **FAIL**, with 5 major and 11 minor findings. All are fixed.
+
+| Finding | Fix |
+|---|---|
+| Major: quoted passwords and more in step names reached the public page | D42, `test/text.test.ts`, `test/reporter.test.ts` |
+| Major: `minTests` and `reportUrl` of the reporter did not count in the commands, so a page said "Passed" for an incomplete run | D43, `test/reporter.test.ts`, `test/publish.test.ts` |
+| Major: a known issue was "not seen" although its test failed under another one | `test/history.test.ts` |
+| Major: a crafted `run.json` made `publish` write outside its folder | D45, `test/publish.test.ts` |
+| Major: pages of somebody else in the folder were overwritten | D44, `test/publish.test.ts` |
+| 11 minor | D46 and tests |
+
+The same agent checked each round of fixes:
+
+| Commit | Result | Findings |
+|---|---|---|
+| `0468fd8` | FAIL | 2 major: labels inside a selector were cut, so two causes became one group; objects with a login in step names. 4 minor |
+| `ebed1b3` | FAIL | 1 major: the same cut for XPath `contains(…)`. 2 lists of minor points |
+| `397db57` | **PASS** | 7 minor: 3 fixed after it with tests, which no agent reviewed again, and 4 are limits |
+
+Known limits of hiding secrets: more than three words between the name and the colon of a step, `/password:x` right after a slash, `(/login) password: a/b` in an error text, and an object with three levels. In a pattern such as `/^Password:Show$/` the text after the label is hidden.
+
+### CI
+
+| Commit | linux, newest Playwright | linux, 1.56.0 | windows |
+|---|---|---|---|
+| `0468fd8` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53125793071) | pass | pass |
+| `ebed1b3` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53126489673) | pass | pass |
+| `c719560` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53127237465) | pass | pass |
+
+Both adoption pull requests use `c719560`. The checks of the last commit are on [pull request 3](https://github.com/munna7862/TriageLine/pull/3/checks).

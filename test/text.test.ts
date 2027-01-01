@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseError } from '../src/core/parse.ts';
-import { mask, maskLine, normaliseHeadline, normalisePath, stripAnsi } from '../src/core/text.ts';
+import { mask, maskLine, maskStep, normaliseHeadline, normalisePath, stripAnsi } from '../src/core/text.ts';
 
 const options = { root: '/home/ann/shop', home: '/home/ann', patterns: [/ACCT-\d+/g] };
 const hide = (text: string) => mask(text, options);
@@ -41,6 +41,35 @@ const MASKED: [name: string, input: string, output: string][] = [
   ['basic login in a line', "curl -H 'Authorization: Basic YW5uOnB3' x", "curl -H 'Authorization: [hidden]' x"],
   ['login of a database', 'at mysql://root:pw@localhost:3306', 'at mysql://localhost:3306'],
   ['header line', 'cookie: sid=1; theme=dark', 'cookie: [hidden]'],
+  ['password in a sentence', '[INFO] Entering password: password123', '[INFO] Entering password: [hidden]'],
+  ['password in the middle of a line', 'Login with user: ann, password: hunter2, then wait', 'Login with user: ann, password: [hidden] then wait'],
+  ['card number with spaces', 'Typing card number: 4111 1111 1111 1111 and CVV: 123', 'Typing card number: [hidden] and CVV: [hidden]'],
+  ['password that is a word', 'Entering password: elephant', 'Entering password: [hidden]'],
+  ['password with special characters', 'Entering password: [a(b){c},d;e', 'Entering password: [hidden]'],
+  ['password in quotes in a sentence', 'Entering password: "two words", then wait', 'Entering password: [hidden] then wait'],
+  ['password in single quotes or backticks', "password: 'hunter2' and pwd: `x y`", 'password: [hidden] and pwd: [hidden]'],
+  ['password right after the colon', 'Entering password:hunter2', 'Entering password:[hidden]'],
+  ['password in quotes right after the colon', "Entering password:'hunter2'", 'Entering password:[hidden]'],
+  ['password with a space before the colon', 'password : hunter2', 'password : [hidden]'],
+  ['password with a quote inside', 'password: hun"ter2', 'password: [hidden]'],
+  ['password in quotes with a quote inside', 'password: "hun"ter2"', 'password: [hidden]'],
+  ['password that starts like a network error', 'password: econnrefused1 and password: ECONNect and token: eai_x', 'password: [hidden] and password: [hidden] and token: [hidden]'],
+  ['password in an expected text', 'Received: "Your password: hunter2"', 'Received: "Your password: [hidden]"'],
+  ['quoted password in an expected text', 'Received: "Your password: \\"hunter2\\" ok"', 'Received: "Your password: [hidden] ok"'],
+  ['secret in a selector', `locator('label:has-text("Token: abc") + input')`, `locator('label:has-text("Token: [hidden]") + input')`],
+  ['secret in a regular expression', 'getByText(/token: abc/i).first()', 'getByText(/token: [hidden]/i).first()'],
+  ['object in a sentence', "Login with credentials: { user: 'ann', pin: 'x y' } failed", 'Login with credentials: [hidden] failed'],
+  ['list in a sentence', 'Login with credentials: ["ann","x y"] failed', 'Login with credentials: [hidden] failed'],
+  ['plural and full-width colon', 'Passwords: hunter2 and password： hunter2', 'Passwords: [hidden] and password： [hidden]'],
+  ['password that starts like a browser error', 'token: net::ERR_hunter2', 'token: [hidden]'],
+  ['secret after a word in capitals', 'ENTER CVV:123 and ENTER password:12345', 'ENTER CVV:[hidden] and ENTER password:[hidden]'],
+  ['user name and password with a slash', 'Login with username/password:ann/hunter2', 'Login with username/password:[hidden]'],
+  ['secret key and passcode', 'secret key: hunter2 and passcode: 1234', 'secret key: [hidden] and passcode: [hidden]'],
+  ['secret after a selector for a test id', 'waiting for [data-test=login] failed, password: hunter2', 'waiting for [data-test=login] failed, password: [hidden]'],
+  ['secret after a path', 'Navigating to: /login password: abc/hunter2', 'Navigating to: /login password: [hidden]'],
+  ['secret after another quoted value', 'user "ann", password: "hunter2"', 'user "ann", password: "[hidden]"'],
+  ['password after an apostrophe', "Don't show password: 'hunter2'", "Don't show password: [hidden]"],
+  ['secret in a label', "getByLabel('API token: abc-1')", "getByLabel('API token: [hidden]')"],
   ['e-mail address', 'Hello ann.lee+x@mail.example.com!', 'Hello [email]!'],
   ['encoded e-mail address', '/users/ann%40example.com/orders', '/users/[email]/orders'],
   ['query string', 'at https://shop.test/a?token=1&b=2#c (x)', 'at https://shop.test/a (x)'],
@@ -78,8 +107,46 @@ test('mask leaves ordinary text alone', () => {
   for (const text of [
     "getByLabel('Password')", 'The token is missing', 'Expected: "$20"', '/home/annabel/x', 'https://x.test/home/ann',
     "locator('input[type=password]')", "getByLabel('Password:')", "getByRole('button', { name: 'API token:' })", "getByLabel('Name, password:').nth(1)", 'Expected: "Password:"',
+    "getByLabel('Password:').or(page.getByLabel('Name'))", "getByLabel('Password: ')", "locator('#password:visible')", "locator('input.password:not([disabled])')",
+    `locator('label:has-text("Password:") + input')`, `locator('//label[text()="Password:"]/following::input')`, `locator('tr:has(td:text-is("Secret:")) >> button')`,
+    "getByText(/Password:/i)", "getByText(/Password:/).locator('input')", 'getByText(/Password: \\d+/)', "getByRole('button', { name: /^token: \\w+$/ })", "locator('my-token:visible')", "locator('#password::before')",
+    `locator('//label[contains(text(),"Password:")]/following::input')`, `locator('//label[contains(text(), "Password:")]/../input')`,
+    `locator("//label[contains(text(),'Password:')]/following::input")`, `locator('xpath=//td[contains(., "API Token:")]/following-sibling::td')`, "locator('text=Password: >> input')",
+    "locator('text=/Password:/i >> input')", "getByTestId('token:row')", `locator('[data-testid="password:input"]')`, "filter({ hasText: /^Password:$/ })", "locator('#password:near(label)')", "locator('#password:right-of(#a)')",
+    'http://auth-token:8080/a', 'connect ECONNREFUSED session-secret:5432', 'POST http://x.test/v1/token:refresh', 'credentials: {', 'token: net::ERR_CONNECTION_REFUSED at x',
+    'Could not get a token: ECONNREFUSED 127.0.0.1:4000', 'token: net::ERR_FAILED', 'Enter your password:',
     'http://x.test/@ann', 'http://[::1]:3000/a/@b', 'Is this ok? a=b', 'npm install @playwright/test', 'expect(received).toBe(expected)',
   ]) assert.equal(hide(text), text);
+});
+
+test('the name of a step hides the whole rest after a secret name', () => {
+  for (const [title, expected] of [
+    ['Entering password: correct horse battery', 'Entering password: [hidden]'],
+    ['Entering password:correct horse', 'Entering password:[hidden]'],
+    ['Entering password: "correct" horse', 'Entering password: [hidden]'],
+    ['password = correct horse', 'password = [hidden]'],
+    ['user: ann, password: a b, token: c d', 'user: ann, password: [hidden]'],
+    ["Fill getByLabel('Password:') of the form", "Fill getByLabel('Password:') of the form"],
+    ['Enter your password:', 'Enter your password:'],
+    ['Login with credentials: {"username":"ann","pass":"hunter2"}', 'Login with credentials: [hidden]'],
+    ["Login with credentials: { user: 'ann', pin: 'hunter2' }", 'Login with credentials: [hidden]'],
+    ['Login with credentials: ["ann","hunter2"]', 'Login with credentials: [hidden]'],
+    ['Step "Enter password: "hunter2""', 'Step "Enter password: [hidden]'],
+    ['Entering password for ann: hunter2', 'Entering password for ann: [hidden]'],
+    ['Entering password for ann@example.com: hunter2', 'Entering password for [email]: [hidden]'],
+    ["Entering password for user 'ann': hunter2", "Entering password for user 'ann': [hidden]"],
+    ['Enter password (admin): hunter2', 'Enter password (admin): [hidden]'],
+    ['Fill [data-testid=pw] with password: hunter2', 'Fill [data-testid=pw] with password: [hidden]'],
+    ["Click getByLabel('Password for ann:')", "Click getByLabel('Password for ann:')"],
+    ['Fill password field: hunter2', 'Fill password field: [hidden]'],
+    ['Reset password at http://x.test/reset', 'Reset password at http://x.test/reset'],
+    ['password: ECONNREFUSED hunter2', 'password: [hidden]'],
+    ["Click locator('#password:visible')", "Click locator('#password:visible')"],
+    ['Open the cart', 'Open the cart'],
+  ] as const) {
+    assert.equal(maskStep(title, options), expected);
+    assert.equal(maskStep(expected, options), expected, 'masking twice changes nothing');
+  }
 });
 
 test('masking works in every field of a parsed error', () => {
@@ -96,7 +163,7 @@ test('masking works in every field of a parsed error', () => {
 
 test('masking stays fast on long and awkward text', () => {
   const start = performance.now();
-  for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', '"token":"', "'token':", '\\"token\\":\\"', '\\', '\\"', 'token:', 'authorization:', '"token":[', '"token":{"a":[', '{ token: ', ', ', 'a://b:c', 'http://u:p/', 'Expected status code 500 ', 'a+', 'x\n', '1 | \n', 'strict mode violation: ', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
+  for (const piece of ['a', '-', 'a-', '/', '/a', '"', "'", 'eyJ', 'a.', ':', '::', '[', 'http://', 'token', 'token=', '"token"', '"token":"', "'token':", '\\"token\\":\\"', '\\', '\\"', 'token:', 'token: ', 'token:"', 'token: "', 'authorization:', '"token":[', '"token":{"a":[', '{ token: ', ', ', 'a://b:c', 'http://u:p/', 'Expected status code 500 ', 'a+', 'x\n', '1 | \n', 'strict mode violation: ', 'Unexpected token ', ' at ', '@', 'a@', '(']) {
     parseError({ message: piece.repeat(Math.ceil(100_000 / piece.length)) }, null, options);
   }
   for (const word of ['word ', 'was ', 'expected ', 'not ', 'a']) parseError({ message: `${word.repeat(95_000 / word.length)} failed with status code 500 ECONNRESET` }, null, options);

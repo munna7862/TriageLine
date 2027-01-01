@@ -1,6 +1,7 @@
 /** The files in triageline-results/. */
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { summaryMarkdown } from './page/markdown.ts';
 import { runPage } from './page/run-page.ts';
 import type { AnalysedRun, RunFile } from './types.ts';
 
@@ -40,4 +41,15 @@ export function writeRun(dir: string, run: RunFile): void {
 export function writeReport(dir: string, run: AnalysedRun): void {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, REPORT_FILE), runPage(run));
+}
+
+/** A short summary on the page of the CI job. The report is written already, so an error here is no problem. */
+export function addJobSummary(run: AnalysedRun): void {
+  const file = process.env.GITHUB_STEP_SUMMARY;
+  if (!file) return;
+  try {
+    appendFileSync(file, `${summaryMarkdown(run)}\n`);
+  } catch (error) {
+    console.error(`[triageline] Warning: no job summary was written. ${(error as Error).message}`);
+  }
 }

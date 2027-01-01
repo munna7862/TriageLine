@@ -1,26 +1,35 @@
-import type { AnalysedRun, FailureGroup, TestRecord, TestStatus, Verdict } from '../types.ts';
+import type { AnalysedRun, FailureGroup, TestRecord, TestStatus } from '../types.ts';
 import { clueText } from '../core/clue.ts';
+import { ALL_SHARDS } from '../core/merge.ts';
 import { rerunCommand } from '../core/rerun.ts';
 import { retryLosses } from '../core/retry.ts';
 import { plural } from '../core/verdict.ts';
-import { callLines, causeText, durationText, failurePlace, placeText, retryText, serverOf, sourceUrl, STATUS_TEXT, timeText, VERDICT_TEXT } from './format.ts';
+import { callLines, causeText, durationText, failurePlace, knownText, placeText, retryText, serverOf, sourceUrl, STATUS_TEXT, timeText, VERDICT_TEXT, VERDICT_TONE } from './format.ts';
 import { type Html, html, link } from './html.ts';
 import { pageDocument } from './layout.ts';
 import { groupMarkdown } from './markdown.ts';
 
-const VERDICT_TONE: Record<Verdict, string> = { passed: 'good', 'known-only': 'unknown', 'needs-attention': 'product', incomplete: 'environment' };
+/** What only the published page of a run knows. */
+export interface Published {
+  /** Links to the other pages. */
+  navigation: Html;
+  /** One sentence on when the group was seen before. */
+  history: (group: FailureGroup) => string;
+}
 
 /** `report.html`, and one page for each published run. */
-export function runPage(run: AnalysedRun): string {
+export function runPage(run: AnalysedRun, published: Published | null = null): string {
   const byId = new Map(run.tests.map((test) => [test.id, test]));
   const body = html`
+${published?.navigation}
 <h1>Test run: ${run.run.suite}</h1>
 ${metaLine(run)}
 ${verdictBox(run)}
 ${countList(run.counts)}
 ${retryLine(run.tests)}
 ${globalErrors(run.globalErrors)}
-${failures(run, byId)}
+${failures(run, byId, published)}
+${expiredIssues(run.expiredKnownIssues)}
 ${flakyTests(run)}
 ${otherTests(run, 'interrupted', 'Interrupted tests', 'They were still running when the run stopped.')}
 ${otherTests(run, 'not-run', 'Tests that did not run', 'They never started. The reasons are at the top of this page.')}
@@ -31,7 +40,7 @@ ${otherTests(run, 'blocked', 'Blocked tests', 'An earlier failure in the same se
 function metaLine({ run, reportUrl }: AnalysedRun): Html {
   const commit = run.sha ? run.sha.slice(0, 7) : null;
   const parts: (Html | string)[] = [timeText(run.startedAt), `took ${durationText(run.durationMs)}`];
-  if (run.shard) parts.push(`shard ${run.shard.current} of ${run.shard.total}`);
+  if (run.shard) parts.push(run.shard.current === ALL_SHARDS ? plural(run.shard.total, 'shard') : `shard ${run.shard.current} of ${run.shard.total}`);
   if (run.branch) parts.push(`branch ${run.branch}`);
   if (commit) parts.push(html`commit ${link(run.repository && `${serverOf(run)}/${run.repository}/commit/${run.sha}`, commit)}`);
   if (run.playwrightVersion) parts.push(`Playwright ${run.playwrightVersion}`);
@@ -40,12 +49,12 @@ function metaLine({ run, reportUrl }: AnalysedRun): Html {
   return html`<p class="meta">${parts.map((part, index) => html`${index > 0 && ' · '}${part}`)}</p>`;
 }
 
-function verdictBox({ verdict, verdictReasons }: AnalysedRun): Html {
+export function verdictBox({ verdict, verdictReasons }: AnalysedRun): Html {
   return html`<div class="verdict ${VERDICT_TONE[verdict]}"><strong>${VERDICT_TEXT[verdict]}</strong>
 ${verdictReasons.length > 0 && html`<ul>${verdictReasons.map((reason) => html`<li>${reason}</li>`)}</ul>`}</div>`;
 }
 
-function countList(counts: AnalysedRun['counts']): Html {
+export function countList(counts: AnalysedRun['counts']): Html {
   const order: TestStatus[] = ['failed', 'flaky', 'blocked', 'not-run', 'interrupted', 'skipped', 'passed'];
   return html`<ul class="counts" aria-label="Number of tests">${order.map((status) => html`<li><b>${counts[status]}</b> ${STATUS_TEXT[status]}</li>`)}
 <li><b>${counts.total}</b> in total</li></ul>`;
@@ -61,14 +70,20 @@ function globalErrors(errors: string[]): Html | null {
   return html`<h2>Errors outside the tests</h2>${errors.map((error) => html`<div class="card"><pre>${error}</pre></div>`)}`;
 }
 
-function failures(run: AnalysedRun, byId: Map<string, TestRecord>): Html {
+function expiredIssues(issues: string[]): Html | null {
+  if (issues.length === 0) return null;
+  return html`<h2>Expired known issues</h2><p class="note">They no longer apply. Fix them, or set a new date in the config file.</p>
+<ul class="plain">${issues.map((issue) => html`<li>${issue}</li>`)}</ul>`;
+}
+
+function failures(run: AnalysedRun, byId: Map<string, TestRecord>, published: Published | null): Html {
   if (run.groups.length === 0) {
     return html`<h2>Failures</h2><p>${run.verdict === 'incomplete' ? 'No test failed, but the run is not complete.' : 'No test failed.'}</p>`;
   }
   return html`<h2>${plural(run.counts.failed, 'failed test')} in ${plural(run.groups.length, 'group')}</h2>
 ${ignoreHint(run.groups)}
 <label class="filter" hidden>Filter by title, file, error or cause <input type="search" autocomplete="off" aria-describedby="filter-state"><span id="filter-state" role="status"></span></label>
-${run.groups.map((group) => groupCard(run, group, group.testIds.map((id) => byId.get(id)!)))}`;
+${run.groups.map((group) => groupCard(run, group, group.testIds.map((id) => byId.get(id)!), published?.history(group)))}`;
 }
 
 /** One endpoint that always fails would take the blame for everything (7.10). */
@@ -84,7 +99,7 @@ function ignoreHint(groups: FailureGroup[]): Html | null {
   return found ? html`<p class="card">If <code>${found[0]}</code> always fails, add it to <code>ignoreEndpoints</code>.</p>` : null;
 }
 
-function groupCard(run: AnalysedRun, group: FailureGroup, tests: TestRecord[]): Html {
+function groupCard(run: AnalysedRun, group: FailureGroup, tests: TestRecord[], history: string | undefined): Html {
   const { diagnosis } = group;
   const first = tests[0]!;
   const clue = clueText(tests);
@@ -93,7 +108,9 @@ function groupCard(run: AnalysedRun, group: FailureGroup, tests: TestRecord[]): 
   return html`<article class="card" data-filter id="g-${group.id}">
 <div class="head"><h3>${group.title}</h3><span class="badge ${diagnosis.cause}">${causeText(diagnosis)}</span><span class="size">${plural(tests.length, 'test')}</span></div>
 <p class="note">In: ${first.title}${tests.length > 1 && `, and ${tests.length - 1} more`}</p>
+${group.knownIssue && html`<p class="why"><strong>Known issue</strong> ${link(group.knownIssue.url, knownText(group.knownIssue))}</p>`}
 <p class="why">${diagnosis.reason}</p>
+${history && html`<p class="note">${history}</p>`}
 ${notRecorded && html`<p class="note">API calls were not recorded for ${tests.length === 1 ? 'this test' : 'these tests'}.</p>`}
 ${clue && html`<p class="clue">${clue}</p>`}
 <p class="next"><strong>Next:</strong> ${diagnosis.nextStep}</p>

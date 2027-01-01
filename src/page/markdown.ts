@@ -2,7 +2,7 @@ import type { AnalysedRun, FailureGroup, TestRecord } from '../types.ts';
 import { clueText } from '../core/clue.ts';
 import { rerunCommand } from '../core/rerun.ts';
 import { plural } from '../core/verdict.ts';
-import { callLines, causeText, failurePlace, placeText, VERDICT_TEXT } from './format.ts';
+import { callLines, causeText, failurePlace, knownText, placeText, VERDICT_TEXT } from './format.ts';
 
 const MAX_TESTS = 10;
 
@@ -43,6 +43,7 @@ export function groupMarkdown(run: AnalysedRun, group: FailureGroup, tests: Test
     '',
     `**Cause:** ${causeText(diagnosis)}`,
     `**Why:** ${escapeMarkdown(diagnosis.reason)}`,
+    ...(group.knownIssue ? [`**Known issue:** ${escapeMarkdown(knownText(group.knownIssue))}${group.knownIssue.url ? ` (${group.knownIssue.url})` : ''}`] : []),
     ...(clue ? [`**Page:** ${escapeMarkdown(clue)}`] : []),
     `**Next step:** ${escapeMarkdown(diagnosis.nextStep)}`,
     '',
@@ -75,7 +76,7 @@ export function summaryMarkdown(run: AnalysedRun): string {
   if (groups.length > 0) {
     lines.push('', '| Failure | Tests | Cause |', '|---|---|---|');
     for (const group of groups.slice(0, MAX_TESTS)) {
-      lines.push(`| ${escapeMarkdown(group.title)} | ${group.testIds.length} | ${causeText(group.diagnosis)} |`);
+      lines.push(`| ${escapeMarkdown(group.title)} | ${group.testIds.length} | ${causeText(group.diagnosis)}${group.knownIssue ? ` (known issue ${group.knownIssue.id})` : ''} |`);
     }
     if (groups.length > MAX_TESTS) lines.push('', `And ${plural(groups.length - MAX_TESTS, 'more group', 'more groups')}.`);
   }

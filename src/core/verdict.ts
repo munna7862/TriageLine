@@ -28,8 +28,9 @@ export interface VerdictInput {
 
 /** The result of the whole run, with every reason in plain words (7.5). */
 export function runVerdict({ run, counts, groups, globalErrors, minTests }: VerdictInput): { verdict: Verdict; reasons: string[] } {
+  // Nothing else can be said about such a run.
+  if (run.runnerStatus === 'missing') return { verdict: 'incomplete', reasons: ['No results were produced'] };
   const incomplete: string[] = [];
-  if (run.runnerStatus === 'missing') incomplete.push('No results were produced');
   if (run.runnerStatus === 'timedout') incomplete.push('The run hit its global timeout');
   if (run.runnerStatus === 'interrupted') incomplete.push('The run was interrupted');
   if (globalErrors.length > 0) incomplete.push(`${plural(globalErrors.length, 'error')} outside the tests`);
@@ -49,6 +50,6 @@ export function runVerdict({ run, counts, groups, globalErrors, minTests }: Verd
 
   if (incomplete.length > 0) return { verdict: 'incomplete', reasons: [...incomplete, ...attention] };
   if (attention.length > 0) return { verdict: 'needs-attention', reasons: attention };
-  if (counts.failed > 0) return { verdict: 'known-only', reasons: [`All ${plural(counts.failed, 'failed test')} match known issues`] };
+  if (counts.failed > 0) return { verdict: 'known-only', reasons: [counts.failed === 1 ? 'The 1 failed test matches a known issue' : `All ${counts.failed} failed tests match known issues`] };
   return { verdict: 'passed', reasons: [] };
 }

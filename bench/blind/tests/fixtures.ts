@@ -1,1 +1,1 @@
-export { test, expect } from '@playwright/test';
+export { expect, test } from '../../../src/playwright/index.ts';

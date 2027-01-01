@@ -26,8 +26,8 @@
     "demo": "playwright test -c demo",
     "bench:tune": "npm run build && node bench/run.ts tune",
     "bench:heldout": "node bench/heldout/run.ts",
-    "bench:blind": "node scripts/placeholder.ts bench:blind",
-    "smoke": "node scripts/placeholder.ts smoke",
+    "bench:blind": "node bench/blind/run.ts",
+    "smoke": "npm run build && node scripts/smoke.ts",
     "verify": "npm run typecheck && npm test && npm run demo && npm run bench:tune"
   },
   "peerDependencies": { "@playwright/test": ">=1.56.0" },

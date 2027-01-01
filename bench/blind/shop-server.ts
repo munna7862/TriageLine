@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createShop, html, json, pageHtml } from './demo/shop/server.ts';
+import { createShop, html, json, pageHtml } from '../../demo/shop/server.ts';
 
 interface Line { price: number; quantity: number }
 interface Order { id: number; total: number; status: string }

@@ -1,5 +1,6 @@
 import type { AnalysedRun, FailureGroup, TestRecord, TestStatus, Verdict } from '../types.ts';
 import { clueText } from '../core/clue.ts';
+import { ALL_SHARDS } from '../core/merge.ts';
 import { rerunCommand } from '../core/rerun.ts';
 import { retryLosses } from '../core/retry.ts';
 import { plural } from '../core/verdict.ts';
@@ -31,7 +32,7 @@ ${otherTests(run, 'blocked', 'Blocked tests', 'An earlier failure in the same se
 function metaLine({ run, reportUrl }: AnalysedRun): Html {
   const commit = run.sha ? run.sha.slice(0, 7) : null;
   const parts: (Html | string)[] = [timeText(run.startedAt), `took ${durationText(run.durationMs)}`];
-  if (run.shard) parts.push(`shard ${run.shard.current} of ${run.shard.total}`);
+  if (run.shard) parts.push(run.shard.current === ALL_SHARDS ? plural(run.shard.total, 'shard') : `shard ${run.shard.current} of ${run.shard.total}`);
   if (run.branch) parts.push(`branch ${run.branch}`);
   if (commit) parts.push(html`commit ${link(run.repository && `${serverOf(run)}/${run.repository}/commit/${run.sha}`, commit)}`);
   if (run.playwrightVersion) parts.push(`Playwright ${run.playwrightVersion}`);

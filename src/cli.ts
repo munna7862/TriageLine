@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /** The command line (docs/PLAN.md 7.9). Exit codes: 0 fine, 1 the run needs attention, 2 bad input. */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type Config, CONFIG_FILE, loadConfig } from './config.ts';
 import { analyse } from './core/analyse.ts';
+import { ALL_SHARDS, mergeRuns } from './core/merge.ts';
 import { applyPrivacy } from './core/privacy.ts';
-import { resultLine } from './core/verdict.ts';
+import { plural, resultLine } from './core/verdict.ts';
 import { displayPath } from './environment.ts';
 import { VERDICT_TEXT } from './page/format.ts';
-import { REPORT_FILE, RESULTS_DIR, RUN_FILE, writeReport } from './results.ts';
+import { addJobSummary, REPORT_FILE, RESULTS_DIR, RUN_FILE, writeReport, writeRun } from './results.ts';
 import type { AnalysedRun, RunFile } from './types.ts';
 import { VERSION } from './version.ts';
 
@@ -17,6 +18,9 @@ const USAGE = `triageline ${VERSION}
 
   triageline report [--input <run.json>] [--out <folder>] [--config <file>]
       Builds report.html again, for example after a change in ${CONFIG_FILE}.
+
+  triageline merge <folder...> [--out <folder>] [--config <file>]
+      Makes one run of the shards whose ${RUN_FILE} is somewhere below the folders.
 
   triageline check [--input <run.json>] [--config <file>]
       Prints the result. Exit code 0 when the run passed, 1 when it needs attention or is incomplete.
@@ -55,6 +59,7 @@ Optional: ${CONFIG_FILE} next to playwright.config.ts for your own rules.`;
 
 /** Wrong use or unusable files: one line on stderr, exit code 2. */
 class InputError extends Error {}
+class OtherVersionError extends InputError {}
 
 function readRun(path: string): RunFile {
   let run: Partial<RunFile> | null;
@@ -65,7 +70,7 @@ function readRun(path: string): RunFile {
     throw new InputError(missing ? `${displayPath(path)} does not exist. Run your tests with the Triageline reporter first.` : `${displayPath(path)} cannot be read: ${(error as Error).message}`);
   }
   if (run?.schemaVersion !== 1 || !run.run || !Array.isArray(run.tests) || !Array.isArray(run.globalErrors)) {
-    throw new InputError(`${displayPath(path)} is not a run file of this version of Triageline.`);
+    throw new OtherVersionError(`${displayPath(path)} is not a run file of this version of Triageline.`);
   }
   return run as RunFile;
 }
@@ -81,6 +86,29 @@ function analyseFile(input: string, configFile: string | undefined): AnalysedRun
   return analyse(applyPrivacy(readRun(input), config), config);
 }
 
+/** Every run.json below the folders. A result of an earlier merge is no shard. */
+function readShards(folders: string[]): RunFile[] {
+  if (folders.length === 0) throw new InputError('Which folder? Use: triageline merge <folder...>');
+  const paths = folders.flatMap((folder) => {
+    if (!existsSync(folder)) throw new InputError(`${displayPath(resolve(folder))} does not exist, so there is nothing to merge.`);
+    return readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name === RUN_FILE)
+      .map((entry) => resolve(join(entry.parentPath, entry.name)));
+  });
+  const files = [...new Set(paths)].sort().flatMap((path) => {
+    try {
+      const file = readRun(path);
+      return file.run.shard?.current === ALL_SHARDS ? [] : [file];
+    } catch (error) {
+      if (!(error instanceof OtherVersionError)) throw error;
+      console.error(`[triageline] ${error.message} It was skipped.`);
+      return [];
+    }
+  });
+  if (files.length === 0) throw new InputError(`No ${RUN_FILE} of a run was found below ${folders.join(', ')}.`);
+  return files;
+}
+
 const TEXT_OPTION = { type: 'string' } as const;
 
 function main(args: string[]): number {
@@ -93,6 +121,20 @@ function main(args: string[]): number {
       const run = analyseFile(input, values.config);
       writeReport(out, run);
       console.log(`[triageline] ${resultLine(run)} Report: ${displayPath(resolve(out, REPORT_FILE))}`);
+      return 0;
+    }
+    case 'merge': {
+      const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { out: TEXT_OPTION, config: TEXT_OPTION } });
+      const config = readConfig(values.config);
+      const merged = applyPrivacy(mergeRuns(readShards(positionals)), config);
+      const out = resolve(values.out ?? RESULTS_DIR);
+      const run = analyse(merged, config);
+      writeRun(out, merged);
+      writeReport(out, run);
+      addJobSummary(run);
+      const { shard, missingShards } = merged.run;
+      const shards = shard ? `Merged ${shard.total - missingShards.length} of ${plural(shard.total, 'shard')}. ` : '';
+      console.log(`[triageline] ${shards}${resultLine(run)} Report: ${displayPath(resolve(out, REPORT_FILE))}`);
       return 0;
     }
     case 'check': {

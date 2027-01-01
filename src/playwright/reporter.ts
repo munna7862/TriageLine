@@ -3,7 +3,7 @@
  *
  *   reporter: [['list'], ['triageline/reporter']]
  */
-import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, relative, resolve } from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult, TestStep } from '@playwright/test/reporter';
@@ -15,9 +15,8 @@ import { resultLine } from '../core/verdict.ts';
 import { testStatus } from '../core/status.ts';
 import { maskLine, type MaskOptions } from '../core/text.ts';
 import { displayPath, findRepoRoot, folderInRepo, forwardSlashes, isOutside, readOrigin, repoRelative } from '../environment.ts';
-import { summaryMarkdown } from '../page/markdown.ts';
-import { dropPrevious, restorePrevious, REPORT_FILE, RESULTS_DIR, RUN_FILE, setAsidePrevious, writeReport, writeRun } from '../results.ts';
-import type { AnalysedRun, FailedAttempt, Location, RunFile, RunInfo, TestRecord } from '../types.ts';
+import { addJobSummary, dropPrevious, restorePrevious, REPORT_FILE, RESULTS_DIR, RUN_FILE, setAsidePrevious, writeReport, writeRun } from '../results.ts';
+import type { FailedAttempt, Location, RunFile, RunInfo, TestRecord } from '../types.ts';
 import { VERSION } from '../version.ts';
 import { readEvidence } from './evidence.ts';
 
@@ -137,17 +136,6 @@ export default class TriagelineReporter implements Reporter {
       globalErrors: this.globalErrors.map((error) => parseError(error, null, maskOptions, settings.storeValues).text),
       tests: tests.map((test) => testRecord(test, result.status, root, maskOptions, settings, files)),
     };
-  }
-}
-
-/** A short summary on the page of the CI job. The report is written already, so an error here is no problem. */
-function addJobSummary(run: AnalysedRun): void {
-  const file = process.env.GITHUB_STEP_SUMMARY;
-  if (!file) return;
-  try {
-    appendFileSync(file, `${summaryMarkdown(run)}\n`);
-  } catch (error) {
-    console.error(`[triageline] Warning: no job summary was written. ${(error as Error).message}`);
   }
 }
 

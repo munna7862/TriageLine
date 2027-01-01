@@ -82,6 +82,7 @@ export interface RunInfo {
   durationMs: number;
   playwrightVersion: string | null;   // null when no results were produced
   runnerStatus: 'passed' | 'failed' | 'timedout' | 'interrupted' | 'missing';
+  /** current is 0 in a merged run: all shards. */
   shard: { current: number; total: number } | null;
   missingShards: number[];
   ci: { runId: string; attempt: number; runNumber: number; workflow: string; url: string } | null;

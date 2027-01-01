@@ -1,6 +1,6 @@
 import { NO_MASK_OPTIONS } from '../../src/core/text.ts';
 import { parseError } from '../../src/core/parse.ts';
-import type { FailedAttempt, FailedCall, Location, TestRecord } from '../../src/types.ts';
+import type { FailedAttempt, FailedCall, Location, RunFile, RunInfo, TestRecord } from '../../src/types.ts';
 
 export const call = (status: number | null, path = '/api/cart', failure = status === null ? 'net::ERR_FAILED' : null): FailedCall =>
   ({ method: 'GET', origin: 'http://localhost', path, status, failure });
@@ -20,6 +20,16 @@ export function record(options: Partial<TestRecord> = {}): TestRecord {
   return {
     id, title: id, project: '', file: 'tests/a.spec.ts', line: 1, status: options.failure ? 'failed' : 'passed',
     durationMs: 100, attempts: 1, retryMs: 0, failure: null, diagnosis: null, ...options,
+  };
+}
+
+export function runFile(tests: TestRecord[] = [], run: Partial<RunInfo> = {}, globalErrors: string[] = []): RunFile {
+  return {
+    schemaVersion: 1, tool: '0', globalErrors, tests,
+    run: {
+      suite: 'default', startedAt: '2027-01-01T00:00:00.000Z', durationMs: 1, playwrightVersion: '1.66.1', runnerStatus: tests.some((test) => test.status === 'failed') ? 'failed' : 'passed',
+      shard: null, missingShards: [], ci: null, branch: null, sha: null, repository: null, workingDir: '', configArg: null, ...run,
+    },
   };
 }
 

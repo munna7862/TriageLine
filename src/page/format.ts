@@ -1,3 +1,5 @@
+import { ENOUGH_RUNS, type GroupHistory } from '../core/history.ts';
+import { plural } from '../core/verdict.ts';
 import type { Cause, Diagnosis, FailedAttempt, RunInfo, TestRecord, TestStatus, Verdict } from '../types.ts';
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
@@ -6,6 +8,9 @@ export const VERDICT_TEXT: Record<Verdict, string> = {
   'needs-attention': 'Needs attention',
   incomplete: 'Incomplete',
 };
+
+/** The colour class of a verdict. */
+export const VERDICT_TONE: Record<Verdict, string> = { passed: 'good', 'known-only': 'unknown', 'needs-attention': 'product', incomplete: 'environment' };
 
 const CAUSE_TEXT: Record<Cause, string> = {
   product: 'Product',
@@ -26,6 +31,18 @@ export function causeText({ cause, lean }: Diagnosis): string {
 
 export function knownText({ id, title }: { id: string; title: string }): string {
   return `${id}: ${title}`;
+}
+
+/** "Seen in 4 of the last 30 runs, first on 2027-01-02" */
+export function historyText({ seen, runs, first }: GroupHistory): string {
+  if (first !== null) return `Seen in ${seen} of the last ${plural(runs, 'run')}, first on ${first.slice(0, 10)}`;
+  return runs < ENOUGH_RUNS ? `Not enough history yet (${runs} of ${ENOUGH_RUNS} runs)` : `New: not seen in the last ${runs} runs`;
+}
+
+/** Never 100% while something is missing, and never 0% while there is something. */
+export function percentText(share: number): string {
+  if (share <= 0) return '0%';
+  return share >= 1 ? '100%' : `${Math.min(99, Math.max(1, Math.round(share * 100)))}%`;
 }
 
 /** 850 ms, 12 s, 3 min 20 s, 1 h 5 min */

@@ -59,6 +59,18 @@ summary{cursor:pointer;font-size:.9375rem;padding:.125rem 0}
 .facts dd{margin:0;min-width:0}
 .facts dd ul{padding-left:1.125rem}
 .plain{padding-left:1.125rem}
+.rows{list-style:none;padding:0}
+.rows>li{padding:.75rem 0;border-top:1px solid var(--line)}
+.rows .name{font-weight:600;font-size:1.0625rem}
+.crumbs{font-size:.875rem;margin-bottom:.75rem}
+.chart{display:grid;grid-template-columns:auto 1fr;gap:0 .5rem;margin-top:.75rem;font-size:.875rem;color:var(--soft)}
+.chart svg{display:block;width:100%;height:auto;grid-row:1/3;grid-column:2;overflow:visible}
+.chart .low{align-self:end}
+.chart .days{grid-column:2;display:flex;justify-content:space-between}
+.chart .grid{stroke:var(--line);vector-effect:non-scaling-stroke}
+.chart .line{fill:none;vector-effect:non-scaling-stroke;stroke:var(--link);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart circle{fill:var(--link);stroke:var(--card);stroke-width:2}
+.chart .hit{fill:transparent;stroke:none}
 @media (max-width:30rem){.facts{grid-template-columns:1fr;gap:0}.facts dd{margin-bottom:.375rem}}
 @media print{.filter,.actions{display:none}}
 `;

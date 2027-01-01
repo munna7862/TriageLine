@@ -41,6 +41,12 @@ const MASKED: [name: string, input: string, output: string][] = [
   ['basic login in a line', "curl -H 'Authorization: Basic YW5uOnB3' x", "curl -H 'Authorization: [hidden]' x"],
   ['login of a database', 'at mysql://root:pw@localhost:3306', 'at mysql://localhost:3306'],
   ['header line', 'cookie: sid=1; theme=dark', 'cookie: [hidden]'],
+  ['password in a sentence', '[INFO] Entering password: password123', '[INFO] Entering password: [hidden]'],
+  ['password in the middle of a line', 'Login with user: ann, password: hunter2, then wait', 'Login with user: ann, password: [hidden] then wait'],
+  ['card number with spaces', 'Typing card number: 4111 1111 1111 1111 and CVV: 123', 'Typing card number: [hidden] and CVV: [hidden]'],
+  ['password that is a word', 'Entering password: elephant', 'Entering password: [hidden]'],
+  ['password with special characters', 'Entering password: [a(b){c},d;e', 'Entering password: [hidden]'],
+  ['secret in a label', "getByLabel('API token: abc-1')", "getByLabel('API token: [hidden]')"],
   ['e-mail address', 'Hello ann.lee+x@mail.example.com!', 'Hello [email]!'],
   ['encoded e-mail address', '/users/ann%40example.com/orders', '/users/[email]/orders'],
   ['query string', 'at https://shop.test/a?token=1&b=2#c (x)', 'at https://shop.test/a (x)'],
@@ -78,6 +84,7 @@ test('mask leaves ordinary text alone', () => {
   for (const text of [
     "getByLabel('Password')", 'The token is missing', 'Expected: "$20"', '/home/annabel/x', 'https://x.test/home/ann',
     "locator('input[type=password]')", "getByLabel('Password:')", "getByRole('button', { name: 'API token:' })", "getByLabel('Name, password:').nth(1)", 'Expected: "Password:"',
+    'Could not get a token: ECONNREFUSED 127.0.0.1:4000', 'token: net::ERR_FAILED', 'Enter your password:',
     'http://x.test/@ann', 'http://[::1]:3000/a/@b', 'Is this ok? a=b', 'npm install @playwright/test', 'expect(received).toBe(expected)',
   ]) assert.equal(hide(text), text);
 });

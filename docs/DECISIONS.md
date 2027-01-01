@@ -89,3 +89,5 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 **D40. Data of another version is skipped and kept.** One line names the file. Its pages stay too. A data file whose name does not fit its content is treated the same way, because its content decides where pages are written.
 
 **D41. `TRIAGELINE_SUITE` also counts as a configured name for `publish`.** When there is a run file, its own name is used, unless `--suite` is given.
+
+**D42. A secret in a sentence is hidden too.** Plan section 7.2 lists `key=value`. The two repositories that use Triageline first name their steps `Entering password: <value>`, which would have been public. So the word after `password:` and the other secret names is hidden, also when it is harmless ("Invalid password: must have 8 characters"). A network error after the colon stays, because a cause rule needs it.

@@ -24,7 +24,7 @@ export function truncate(text: string, max: number): string {
 }
 
 const SECRET_NAME =
-  '[\\w-]*(?:password|passwd|pwd|passphrase|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|cvv|cvc|card[-_]?number|session[-_]?id|credentials?|authorization|(?:set-)?cookie)';
+  '[\\w-]*(?:password|passwd|pwd|passphrase|secret|token|api[-_ ]?key|access[-_]?key|private[-_]?key|cvv|cvc|card[-_ ]?number|session[-_]?id|credentials?|authorization|(?:set-)?cookie)';
 const HIDDEN = '[hidden]';
 /**
  * A value in quotes. The quotes can have backslashes in front, when Playwright prints JSON text as a string.
@@ -53,6 +53,8 @@ const SECRETS: [RegExp, string][] = [
   // An object as Node prints it: { password: 'x' }. Not a label in a locator: getByLabel('Password:').
   [new RegExp(`(?<![\\w-])(?<=[{,]\\s{0,40})(${SECRET_NAME}:\\s+)(?:"[^"\\n]*"|'(?:[^'\\\\\\n]|\\\\.)*')`, 'gi'), `$1"${HIDDEN}"`],
   [new RegExp(`(?<![\\w-])(${SECRET_NAME}\\s?=\\s?)("[^"\\n]*"|'[^'\\n]*'|\\[hidden\\]|[^\\s&;,"'<>)\\]]+)`, 'gi'), `$1${HIDDEN}`],
+  // In a sentence, as steps are often named: Entering password: hunter2. A network error after the colon is no secret.
+  [new RegExp(`(?<![\\w-])(${SECRET_NAME}:[ \\t]+)(?!net::ERR_|E(?:CONN|NOTFOUND|TIMEDOUT|AI_)|\\[hidden\\]|[{[](?:["'\\s]|$))(?:\\d[\\d -]{9,}\\d|[^\\s"'\`]+)`, 'gi'), `$1${HIDDEN}`],
   [/(?<![\p{L}\p{N}._+-])[\p{L}\p{N}._+-]+(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, '[email]'],
 ];
 

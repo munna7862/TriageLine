@@ -7,7 +7,7 @@ What was done, and the command that proved it. Newest sprint last.
 | 0 Setup | done and merged (`aeb9477`). Open for the owner: make the three `verify` checks required on `main` |
 | 1 Core | done and merged (`338f7f5`) |
 | 2 Nightly view | done and merged (`d6b0b67`), and used on `main` in both adoption repositories |
-| 3 Proof and release | built, in review |
+| 3 Proof and release | done, waiting for the owner to merge and publish |
 
 ## Sprint 0
 
@@ -310,3 +310,14 @@ An independent agent reviewed `7731324` in its own clone: **FAIL**, with 3 major
 | Minor: `triageline check --help` failed | fixed |
 
 After the fixes both scores are the same as before, so `docs/ACCURACY.md` keeps the first measurement.
+
+The second look, at `86e42b5`: **PASS**, with no findings. The reviewer repeated the squash command in five situations, the four runs that must be refused, and the new sentences in the README. Not checked: the squash command in Git Bash on Windows.
+
+### CI
+
+| Commit | verify: linux newest, linux 1.56.0, windows | package: linux, windows |
+|---|---|---|
+| `7731324` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53131192094) | pass |
+| `86e42b5` | [pass](https://github.com/munna7862/TriageLine/actions/runs/53132768653) | pass |
+
+The checks of the last commit are on [pull request 4](https://github.com/munna7862/TriageLine/pull/4/checks).

@@ -4,7 +4,7 @@ import { ALL_SHARDS } from '../core/merge.ts';
 import { rerunCommand } from '../core/rerun.ts';
 import { retryLosses } from '../core/retry.ts';
 import { plural } from '../core/verdict.ts';
-import { callLines, causeText, durationText, failurePlace, placeText, retryText, serverOf, sourceUrl, STATUS_TEXT, timeText, VERDICT_TEXT } from './format.ts';
+import { callLines, causeText, durationText, failurePlace, knownText, placeText, retryText, serverOf, sourceUrl, STATUS_TEXT, timeText, VERDICT_TEXT } from './format.ts';
 import { type Html, html, link } from './html.ts';
 import { pageDocument } from './layout.ts';
 import { groupMarkdown } from './markdown.ts';
@@ -22,6 +22,7 @@ ${countList(run.counts)}
 ${retryLine(run.tests)}
 ${globalErrors(run.globalErrors)}
 ${failures(run, byId)}
+${expiredIssues(run.expiredKnownIssues)}
 ${flakyTests(run)}
 ${otherTests(run, 'interrupted', 'Interrupted tests', 'They were still running when the run stopped.')}
 ${otherTests(run, 'not-run', 'Tests that did not run', 'They never started. The reasons are at the top of this page.')}
@@ -62,6 +63,12 @@ function globalErrors(errors: string[]): Html | null {
   return html`<h2>Errors outside the tests</h2>${errors.map((error) => html`<div class="card"><pre>${error}</pre></div>`)}`;
 }
 
+function expiredIssues(issues: string[]): Html | null {
+  if (issues.length === 0) return null;
+  return html`<h2>Expired known issues</h2><p class="note">They no longer apply. Fix them, or set a new date in the config file.</p>
+<ul class="plain">${issues.map((issue) => html`<li>${issue}</li>`)}</ul>`;
+}
+
 function failures(run: AnalysedRun, byId: Map<string, TestRecord>): Html {
   if (run.groups.length === 0) {
     return html`<h2>Failures</h2><p>${run.verdict === 'incomplete' ? 'No test failed, but the run is not complete.' : 'No test failed.'}</p>`;
@@ -94,6 +101,7 @@ function groupCard(run: AnalysedRun, group: FailureGroup, tests: TestRecord[]): 
   return html`<article class="card" data-filter id="g-${group.id}">
 <div class="head"><h3>${group.title}</h3><span class="badge ${diagnosis.cause}">${causeText(diagnosis)}</span><span class="size">${plural(tests.length, 'test')}</span></div>
 <p class="note">In: ${first.title}${tests.length > 1 && `, and ${tests.length - 1} more`}</p>
+${group.knownIssue && html`<p class="why"><strong>Known issue</strong> ${link(group.knownIssue.url, knownText(group.knownIssue))}</p>`}
 <p class="why">${diagnosis.reason}</p>
 ${notRecorded && html`<p class="note">API calls were not recorded for ${tests.length === 1 ? 'this test' : 'these tests'}.</p>`}
 ${clue && html`<p class="clue">${clue}</p>`}

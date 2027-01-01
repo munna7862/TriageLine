@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Diagnosis, FailedCall, FailureGroup, TestRecord } from '../types.ts';
 import { describeCall, endpointOf } from './cause.ts';
+import { type KnownIssue, splitByIssue } from './known.ts';
 import { normaliseHeadline } from './text.ts';
 
 /** A failed test with its cause and the call that can decide it. */
@@ -52,20 +53,28 @@ export function groupId(key: string): string {
   return createHash('sha1').update(key).digest('hex').slice(0, 10);
 }
 
-/** Failed tests with the same cause become one group. Largest group first, then by title. */
-export function groupFailures(failures: Diagnosed[]): FailureGroup[] {
-  const groups = new Map<string, FailureGroup>();
+/** Failed tests with the same cause become one group. Groups without a known issue first, then the largest, then by title. */
+export function groupFailures(failures: Diagnosed[], issues: KnownIssue[] = []): FailureGroup[] {
+  const byKey = new Map<string, Diagnosed[]>();
   for (const failure of failures) {
     const key = groupKey(failure);
-    const group = groups.get(key);
-    if (group) {
-      group.testIds.push(failure.test.id);
-    } else {
-      const id = groupId(key);
-      groups.set(key, { id, baseId: id, key, title: groupTitle(failure), diagnosis: failure.diagnosis, knownIssue: null, testIds: [failure.test.id] });
-    }
+    const same = byKey.get(key);
+    if (same) same.push(failure);
+    else byKey.set(key, [failure]);
   }
-  return [...groups.values()].sort((a, b) => b.testIds.length - a.testIds.length || compareText(a.title, b.title) || compareText(a.key, b.key));
+  const groups = [...byKey].flatMap(([baseKey, members]) => {
+    const parts = splitByIssue(members, issues);
+    return parts.map(({ issue, failures: [first, ...rest] }): FailureGroup => {
+      const key = issue && parts.length > 1 ? `${baseKey}|${issue.id}` : baseKey;
+      return {
+        id: groupId(key), baseId: groupId(baseKey), key, title: groupTitle(first!), diagnosis: first!.diagnosis,
+        knownIssue: issue && { id: issue.id, title: issue.title, url: issue.url },
+        testIds: [first!, ...rest].map(({ test }) => test.id),
+      };
+    });
+  });
+  return groups.sort((a, b) =>
+    Number(a.knownIssue !== null) - Number(b.knownIssue !== null) || b.testIds.length - a.testIds.length || compareText(a.title, b.title) || compareText(a.key, b.key));
 }
 
 /** Same order on every machine, whatever its language. */

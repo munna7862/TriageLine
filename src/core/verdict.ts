@@ -49,6 +49,6 @@ export function runVerdict({ run, counts, groups, globalErrors, minTests }: Verd
 
   if (incomplete.length > 0) return { verdict: 'incomplete', reasons: [...incomplete, ...attention] };
   if (attention.length > 0) return { verdict: 'needs-attention', reasons: attention };
-  if (counts.failed > 0) return { verdict: 'known-only', reasons: [`All ${plural(counts.failed, 'failed test')} match known issues`] };
+  if (counts.failed > 0) return { verdict: 'known-only', reasons: [counts.failed === 1 ? 'The 1 failed test matches a known issue' : `All ${counts.failed} failed tests match known issues`] };
   return { verdict: 'passed', reasons: [] };
 }

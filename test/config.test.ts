@@ -106,3 +106,27 @@ test('a bad TRIAGELINE_SUITE is named', () => {
   assert.equal(config.suite, 'default');
   assert.match(errors[0]!, /^TRIAGELINE_SUITE must be/);
 });
+
+const KNOWN = { id: 'KI-1', title: 'Cart total', match: { file: 'cart.spec.ts', error: 'toHaveText' }, expires: '2027-03-31' };
+
+test('known issues keep the written file and title patterns, for the history', () => {
+  const { config, errors } = load({ knownIssues: [KNOWN, { ...KNOWN, id: 'KI-2', url: 'https://x.test/2', match: { title: '/^a/i' }, expires: '2028-02-29' }] });
+  assert.deepEqual(errors, []);
+  const [first, second] = config.knownIssues;
+  assert.deepEqual([first!.file, first!.testTitle, first!.url, first!.expires], ['cart.spec.ts', null, null, '2027-03-31']);
+  assert.deepEqual([second!.file, second!.testTitle, second!.url], [null, '/^a/i', 'https://x.test/2']);
+  assert.equal(first!.match.error!.test('expect.toHaveText'), true);
+});
+
+test('an invalid known issue is an error that names the key, and no entry is used', () => {
+  for (const [change, text] of [
+    [{ expires: undefined }, /"knownIssues\[0\]\.expires" must be a date/], [{ expires: '2027-02-30' }, /\.expires" must be a date/], [{ expires: '31.03.2027' }, /\.expires"/],
+    [{ expires: '2027-3-31' }, /\.expires"/], [{ id: '' }, /\.id"/], [{ id: 'a|b' }, /\.id"/], [{ title: undefined }, /\.title" must be a text/], [{ url: 'javascript:x' }, /\.url"/], [{ match: {} }, /\.match" needs at least one/],
+    [{ match: { file: '/(/' } }, /\.match\.file" is not a valid pattern/], [{ expire: 'x' }, /\.expire" is not a known key/],
+  ] as const) {
+    const { config, errors } = load({ knownIssues: [{ ...KNOWN, ...change }] });
+    assert.match(errors[0] ?? 'no error', text);
+    assert.deepEqual(config.knownIssues, []);
+  }
+  assert.match(load({ knownIssues: [KNOWN, KNOWN] }).errors[0]!, /"knownIssues\[1\]\.id" is used twice: KI-1/);
+});

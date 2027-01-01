@@ -24,6 +24,10 @@ export function causeText({ cause, lean }: Diagnosis): string {
   return cause === 'unknown' && lean ? `${CAUSE_TEXT.unknown}, possibly ${CAUSE_TEXT[lean].toLowerCase()}` : CAUSE_TEXT[cause];
 }
 
+export function knownText({ id, title }: { id: string; title: string }): string {
+  return `${id}: ${title}`;
+}
+
 /** 850 ms, 12 s, 3 min 20 s, 1 h 5 min */
 export function durationText(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`;

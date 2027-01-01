@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { type AnalyseSettings, DEFAULT_SETTINGS } from './core/analyse.ts';
 import { BUILT_IN_RULES } from './core/cause.ts';
+import type { KnownIssue } from './core/known.ts';
 import { compilePattern, type CustomRule, type Match } from './core/match.ts';
 import type { Cause } from './types.ts';
 
@@ -49,7 +50,8 @@ const FILE_READERS = {
   ...OPTION_READERS,
   ignoreEndpoints: (value: unknown) => readList(value, readPattern),
   redact: (value: unknown) => readList(value, readRedaction),
-  rules: readRules,
+  rules: (value: unknown) => readEntries(value, readRule),
+  knownIssues: (value: unknown) => readEntries(value, readKnownIssue),
 };
 /** Without these, something could be stored that the user wants to hide. */
 const PRIVACY_KEYS = ['redact', 'storeValues', 'pageClues'];
@@ -154,10 +156,10 @@ export function readSuite(value: unknown): string {
 }
 
 function readReportUrl(value: unknown): string {
-  if (typeof value !== 'string' || !/^https?:\/\//.test(value)) throw new Error('must be an address that starts with https:// or http://');
-  const unknown = value.match(/\{[^}]*\}/g)?.find((name) => !['{runId}', '{runNumber}', '{attempt}', '{suite}'].includes(name));
+  const address = readAddress(value);
+  const unknown = address.match(/\{[^}]*\}/g)?.find((name) => !['{runId}', '{runNumber}', '{attempt}', '{suite}'].includes(name));
   if (unknown) throw new Error(`has the unknown placeholder ${unknown}`);
-  return value;
+  return address;
 }
 
 function readList<T>(value: unknown, reader: Reader<T>): T[] {
@@ -176,24 +178,23 @@ function readRedaction(value: unknown): RegExp {
   return new RegExp(pattern.source, `${pattern.flags}g`);
 }
 
-function readRules(value: unknown): CustomRule[] {
-  const rules = readList(value, readRule);
-  rules.forEach(({ id }, index) => {
-    if (rules.findIndex((rule) => rule.id === id) !== index) throw new ProblemAt(`[${index}].id`, new Error(`is used twice: ${id}`));
+/** A list whose entries have an id of their own. */
+function readEntries<T extends { id: string }>(value: unknown, reader: Reader<T>): T[] {
+  const entries = readList(value, reader);
+  entries.forEach(({ id }, index) => {
+    if (entries.findIndex((entry) => entry.id === id) !== index) throw new ProblemAt(`[${index}].id`, new Error(`is used twice: ${id}`));
   });
-  return rules;
+  return entries;
 }
 
 const CAUSES: Cause[] = ['product', 'environment', 'test-code', 'test-data', 'unknown'];
 
 function readRule(value: unknown): CustomRule {
-  if (!isObject(value)) throw new Error('must be an object');
-  const { id, match, cause, reason, nextStep, ...rest } = value;
-  for (const key of Object.keys(rest)) throw new ProblemAt(`.${key}`, new Error('is not a known key'));
+  const { id, match, cause, reason, nextStep } = readObject(value, ['id', 'match', 'cause', 'reason', 'nextStep']);
   const name = at('.id', () => {
-    if (typeof id !== 'string' || !/^[\w.-]{1,60}$/.test(id)) throw new Error('must be 1 to 60 letters, digits, dots, hyphens or underscores');
-    if (BUILT_IN_RULES.includes(id)) throw new Error(`is the id of a built-in rule: ${id}`);
-    return id;
+    const text = readId(id);
+    if (BUILT_IN_RULES.includes(text)) throw new Error(`is the id of a built-in rule: ${text}`);
+    return text;
   });
   return {
     id: name,
@@ -205,6 +206,43 @@ function readRule(value: unknown): CustomRule {
     reason: reason === undefined ? `Matched your rule ${name}.` : at('.reason', () => readText(reason)),
     nextStep: nextStep === undefined ? `See your rule ${name}.` : at('.nextStep', () => readText(nextStep)),
   };
+}
+
+function readKnownIssue(value: unknown): KnownIssue {
+  const { id, title, url, match, expires } = readObject(value, ['id', 'title', 'url', 'match', 'expires']);
+  const issue = {
+    id: at('.id', () => readId(id)),
+    title: at('.title', () => readText(title)),
+    url: url === undefined ? null : at('.url', () => readAddress(url)),
+    match: at('.match', () => readMatch(match)),
+    expires: at('.expires', () => readDate(expires)),
+  };
+  const { file, title: testTitle } = match as Record<string, string | undefined>;
+  return { ...issue, file: file ?? null, testTitle: testTitle ?? null };
+}
+
+function readObject(value: unknown, keys: string[]): Record<string, unknown> {
+  if (!isObject(value)) throw new Error('must be an object');
+  const unknown = Object.keys(value).find((key) => !keys.includes(key));
+  if (unknown !== undefined) throw new ProblemAt(`.${unknown}`, new Error('is not a known key'));
+  return value;
+}
+
+function readId(value: unknown): string {
+  if (typeof value !== 'string' || !/^[\w.-]{1,60}$/.test(value)) throw new Error('must be 1 to 60 letters, digits, dots, hyphens or underscores');
+  return value;
+}
+
+/** A day that exists, for example 2027-03-31. */
+function readDate(value: unknown): string {
+  const time = typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) ? Date.parse(value) : NaN;
+  if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== value) throw new Error('must be a date like 2027-03-31');
+  return value as string;
+}
+
+function readAddress(value: unknown): string {
+  if (typeof value !== 'string' || !/^https?:\/\//.test(value)) throw new Error('must be an address that starts with https:// or http://');
+  return value;
 }
 
 function readMatch(value: unknown): Match {

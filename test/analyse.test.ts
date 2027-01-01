@@ -141,6 +141,8 @@ test('grouping: titles that differ only in a hidden part stay apart', () => {
 test('two elements next to the same label with a secret name stay two groups', () => {
   for (const [first, second] of [
     [`locator('label:has-text("Password:") + input')`, `locator('label:has-text("Password:") ~ button.show')`],
+    [`locator('//label[contains(text(),"Password:")]/following::input')`, `locator('//label[contains(text(),"Password:")]/following::button')`],
+    ["getByTestId('token:row')", "getByTestId('token:revoke')"],
     ["getByText(/Password:/).locator('input')", "getByText(/Password:/).locator('button')"],
   ]) {
     const run = analyse(runFile([first, second].map((locator) => record({ failure: attempt(TEXT.missing(locator)) }))));

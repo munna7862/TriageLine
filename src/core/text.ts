@@ -24,7 +24,7 @@ export function truncate(text: string, max: number): string {
 }
 
 const SECRET_NAME =
-  '[\\w-]*(?:password|passwd|pwd|passphrase|secret|token|api[-_ ]?key|access[-_]?key|private[-_]?key|cvv|cvc|card[-_ ]?number|session[-_]?id|credentials?|authorization|(?:set-)?cookie)';
+  '[\\w-]*(?:password|passwd|pwd|passphrase|passcode|secret[-_ ]?key|secret|token|api[-_ ]?key|access[-_]?key|private[-_]?key|cvv|cvc|card[-_ ]?number|session[-_]?id|credentials?|authorization|(?:set-)?cookie)';
 const HIDDEN = '[hidden]';
 /**
  * A value in quotes. The quotes can have backslashes in front, when Playwright prints JSON text as a string.
@@ -58,17 +58,23 @@ const SECRETS: [RegExp, string][] = [
 
 /** A secret name in a sentence, with its colon. Steps are often named like this: Entering password: hunter2 */
 const SENTENCE = new RegExp(`(?<![\\w-])${SECRET_NAME}s?[ \\t]?[:\uff1a][ \\t]*`, 'gi');
+/** In the name of a step, a few words may come before the colon: Entering password for ann: hunter2 */
+const SENTENCE_IN_STEP = new RegExp(`(?<![\\w-])${SECRET_NAME}s?(?: [\\w-]+){0,3}[ \\t]?[:：](?!\\/\\/)[ \\t]*`, 'gi');
 /** No secret: nothing, a value that is hidden already, the first line of an object or list, or a network error that a cause rule needs. */
-const NO_SECRET = /^(?:\s|$|\\*["'`]?\[hidden\]|[{[]\s*$|net::ERR_[A-Z_]+(?![\w-])|E(?:CONN[A-Z]+|NOTFOUND|TIMEDOUT|AI_[A-Z]+)(?![\w-]))/;
+const NO_SECRET = /^(?:\s|$|\\*["'`]?\[hidden\]|[{[]\s*$|>>\s|net::ERR_[A-Z_]+(?![\w-])|E(?:CONN[A-Z]+|NOTFOUND|TIMEDOUT|AI_[A-Z]+)(?![\w-]))/;
 /** The name of a step explains nothing to the cause rules. */
 const NO_SECRET_IN_STEP = /^(?:$|\[hidden\]$)/;
 /** my-token:visible and #password::before are selectors. */
-const PSEUDO_CLASS = /^(?::[a-z]|(?:visible|hidden|hover|active|focus(?:-\w+)*|checked|disabled|enabled|empty|required|optional|valid|invalid|read-only|root|(?:first|last|only)-[a-z-]+)(?![\w-])|(?:not|is|has|where|has-text|text|text-is|nth-[a-z-]+)\()/;
+const PSEUDO_CLASS = /^(?::[a-z]|(?:visible|hidden|hover|active|focus(?:-\w+)*|checked|disabled|enabled|empty|required|optional|valid|invalid|read-only|root|(?:first|last|only)-[a-z-]+)(?![\w-])|(?:not|is|has|where|near|right-of|left-of|above|below|has-text|text|text-is|nth-[a-z-]+)\()/;
 /** A name right before the colon that is a host with a port. */
-const HOST = /(?:\/\/|\bE[A-Z]{4,} )$/;
-/** An open text inside a selector or call, such as label:has-text("Your , or an open regular expression, such as getByText(/Your */
-const OPEN_TEXT = /[(=]\s*(\\*["'`])[^"'`]*$/;
-const OPEN_PATTERN = /(?:\(|: )\/(?![/*])(?:[^/\\]|\\.)*$/;
+const HOST = /(?:\/\/|\b(?:ECONN[A-Z]+|ENOTFOUND|ETIMEDOUT|EAI_[A-Z]+) )$/;
+/** A path or address up to the name: POST /v1/token:refresh */
+const PATH = /(?:^|[\s"'`(])(?:\w+:\/)?\/(?:\S*\/)?$/;
+/** The id of an element is no sentence. */
+const TEST_ID = /(?:getByTestId\(|\[data-[\w-]+[*^$|~]?=)\\*["'`]?[^"'`]*$/;
+/** An open text inside a selector or call, such as label:has-text("Your or contains(text(), "Your , or an open regular expression, such as getByText(/Your */
+const OPEN_TEXT = /[(=,]\s*(\\*["'`])[^"'`]*$/;
+const OPEN_PATTERN = /(?:\(|\b(?:name|hasText|hasNotText|description): )\/(?![/*])(?:[^/\\]|\\.)*$/;
 const CARD_NUMBER = /^\d[\d -]{9,}\d/;
 const OBJECT = new RegExp(`^${NESTED}`);
 
@@ -103,14 +109,16 @@ function hideInSentence(line: string, wholeRest: boolean): string {
   const quoteAt = quotesOf(line);
   let result = '';
   let done = 0;
-  for (const match of line.matchAll(SENTENCE)) {
+  for (const match of line.matchAll(wholeRest ? SENTENCE_IN_STEP : SENTENCE)) {
     if (match.index < done) continue;
     const start = match.index + match[0].length;
     const next = line.slice(start, start + 40);
     const before = line.slice(Math.max(0, match.index - 200), match.index);
     if (wholeRest && start + next.length === line.length ? NO_SECRET_IN_STEP.test(next) : !wholeRest && NO_SECRET.test(next)) continue;
     // Without a space, the colon may belong to a selector, a path or an address.
-    if (/[:\uff1a]$/.test(match[0]) && ((!wholeRest || /[#.]$/.test(before)) && PSEUDO_CLASS.test(next) || /[^/]\/$/.test(before) || (/^\d{1,5}(?!\w)/.test(next) && HOST.test(before)))) continue;
+    if (/[:\uff1a]$/.test(match[0]) && ((!wholeRest || /[#.]$/.test(before)) && PSEUDO_CLASS.test(next) || PATH.test(before) || (/^\d{1,5}(?!\w)/.test(next) && HOST.test(before)))) continue;
+
+    if (TEST_ID.test(before)) continue;
 
     const around = quoteAt(match.index);
     const inner = OPEN_TEXT.exec(before)?.[1];
@@ -118,7 +126,7 @@ function hideInSentence(line: string, wholeRest: boolean): string {
     // The colon ends a label: getByLabel('Password:')
     const ending = [inner, around && line[around.end], inPattern && '/'].find((end) => end && next.startsWith(end));
     if (ending && !/^[\p{L}\p{N}]/u.test(next.slice(ending.length).replace(/^[a-z]{1,3}(?=\))/, ''))) continue;
-    if (inPattern && next.startsWith('\\')) continue;
+    if (inPattern && /^(?:\\|\$\/)/.test(next)) continue;
 
     const ends = [inner && line.indexOf(inner, start), inPattern && line.indexOf('/', start)].filter((end): end is number => typeof end === 'number' && end > start);
     const limit = Math.min(around?.end ?? line.length, ...ends);

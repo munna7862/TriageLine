@@ -27,6 +27,8 @@ if (!existsSync(file)) throw new Error(`Playwright wrote no run file.\n${output}
 const result = analyse(JSON.parse(readFileSync(file, 'utf8')) as RunFile);
 
 const failed = result.tests.filter((test) => test.diagnosis);
+// Without a browser nearly every test fails for a reason that truth.json does not know.
+if (failed.some((test) => test.diagnosis!.rule === 'browser-missing')) throw new Error('Playwright has no browser. Run: npx playwright install chromium');
 const missing = Object.keys(truth).filter((title) => !failed.some((test) => test.title === title));
 const extra = result.tests.filter((test) => !truth[test.title]).map((test) => test.title);
 if (missing.length || extra.length || failed.length !== result.tests.length || result.globalErrors.length) {

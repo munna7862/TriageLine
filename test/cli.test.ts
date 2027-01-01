@@ -47,6 +47,8 @@ describe('cli', { concurrency: 4 }, () => {
     [['report', '--input', 'none.json'], 2, /does not exist/],
     [['init'], 0, /triageline\/reporter[\s\S]*mergeTests[\s\S]*\.gitignore/],
     [['--help'], 0, /triageline check/],
+    [['publish', '--help'], 0, /triageline check/],
+    [['help'], 0, /triageline check/],
     [['--version'], 0, /^\d+\.\d+\.\d+$/m],
     [['chekc'], 2, /Unknown command "chekc"/],
     [[], 2, /No command/],

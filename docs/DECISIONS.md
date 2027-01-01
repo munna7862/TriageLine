@@ -99,3 +99,13 @@ Choices the plan leaves open, and facts in it that changed. Newest last.
 **D45. A run file is checked before its values become paths.** `publish` may run in a job with a write token and read a file from a less trusted job. A wrong suite name, time, CI run or shard number exits with code 2.
 
 **D46. Small differences from the plan after the review of Sprint 2.** The history texts say "complete runs", because incomplete runs do not count. An earlier attempt of the same CI run is not an earlier run. `merge` refuses files of two CI runs, and counts a cut-off file as a missing shard. A password in the address of `--remote` is sent as a header, because git passes the address to its helpers as an argument.
+
+## Sprint 3
+
+**D47. `bench:heldout` runs four faults at a time (T3.1).** Each lane has its own shop, port and results. The addresses in the recorded calls and the faults are changed to the port of the lane. One lane gave the same result for every test and took 4.5 minutes instead of 1.5.
+
+**D48. The blind set is connected with three changes:** `tests/fixtures.ts`, the reporter, and the path to the shop, which already is in this repository. The commit before holds the set as its author wrote it.
+
+**D49. No rule was changed to name more failures of the blind set.** Its coverage of 25% is published as it is. Ideas for more names need their own seeds in `bench/tune` and a new blind set.
+
+**D50. `bench:blind`, `bench:heldout` and `overhead` are not part of CI.** They measure, and the numbers in the documents name the commit they belong to. The package check is part of CI.

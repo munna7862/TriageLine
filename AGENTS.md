@@ -15,8 +15,9 @@ Triageline is one npm package for Playwright Test. After a run it groups failure
 | Build `dist/` | `npm run build` |
 | Demo suite: a shop where everything passes | `npm run demo` |
 | Seeded failures against `bench/tune/expected.json` | `npm run bench:tune` |
-| API fault set and blind set (Sprint 3) | `npm run bench:heldout`, `npm run bench:blind` |
-| Packed tarball in fresh projects (Sprint 3) | `npm run smoke` |
+| API fault set and blind set; they write `docs/ACCURACY.md` | `npm run bench:heldout`, `npm run bench:blind` |
+| Packed tarball in fresh projects | `npm run smoke` |
+| Time that Triageline adds | `npm run overhead` |
 
 ## Working rules (plan section 4)
 
@@ -55,10 +56,9 @@ src/playwright/*    evidence fixture and reporter
 src/cli.ts          report | merge | publish | check | init
 test/               unit tests with node:test, and test/samples/
 demo/               small shop app and a passing suite
-bench/              run.ts and score.ts; tune (seeds), heldout (API fault set), blind (Sprint 3)
+bench/              run.ts, score.ts and accuracy.ts; tune (seeds), heldout (API fault set), blind (blind set)
+scripts/            package check, overhead, sample capture
 ```
-
-Files are added by the task that needs them, so some of these do not exist yet.
 
 - Only `src/playwright/*` imports `@playwright/test`.
 - `src/core` and `src/page` are pure functions of their input: no file access, clock or randomness. Pass the current time in.

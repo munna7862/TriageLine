@@ -1,10 +1,13 @@
 {
   "name": "triageline",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Groups Playwright failures by cause and says how sure it is. No server, no account.",
   "type": "module",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/munna7862/TriageLine.git" },
+  "homepage": "https://github.com/munna7862/TriageLine#readme",
+  "bugs": { "url": "https://github.com/munna7862/TriageLine/issues" },
+  "keywords": ["playwright", "playwright-reporter", "test-failures", "triage", "flaky-tests", "e2e", "qa"],
   "bin": { "triageline": "./dist/cli.js" },
   "exports": {
     "./playwright": { "types": "./dist/playwright/index.d.ts", "default": "./dist/playwright/index.js" },
@@ -25,9 +28,10 @@
     "prepare": "npm run build",
     "demo": "playwright test -c demo",
     "bench:tune": "npm run build && node bench/run.ts tune",
-    "bench:heldout": "node scripts/placeholder.ts bench:heldout",
-    "bench:blind": "node scripts/placeholder.ts bench:blind",
-    "smoke": "node scripts/placeholder.ts smoke",
+    "bench:heldout": "node bench/heldout/run.ts",
+    "bench:blind": "node bench/blind/run.ts",
+    "smoke": "npm run build && node scripts/smoke.ts",
+    "overhead": "npm run build && node scripts/overhead.ts",
     "verify": "npm run typecheck && npm test && npm run demo && npm run bench:tune"
   },
   "peerDependencies": { "@playwright/test": ">=1.56.0" },
